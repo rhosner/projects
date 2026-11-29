@@ -15,6 +15,8 @@ Card games for friends: **cribbage** and **Thirty-One** you can play on your own
 
 **Your hand's value** shows next to your name in every game (only your own): cribbage points as you pick crib cards ("Keeping these: 8 pts before the cut") and then with the starter; Hold'em's current hand ("Pocket Kings", "Two pair, Jacks and Fours"); Thirty-One's hand value, and "Best keep" while holding four cards.
 
+**Chat:** every game has a Chat tab (and a 💬 button in the top bar) for the players at the table, with one-tap reactions (👍 😂 😮 🔥 GG). Only seated players can read or post; people watching through the link can't. New messages show as a pop-up and an unread count, and send a push notification at most once per person per game every 2 minutes. Messages are up to 300 characters, 5 per 10 seconds; the last 200 per game are kept, and a rematch starts a fresh chat.
+
 ## Texas Hold'em
 
 No-limit tournament for 2–9 players. Everyone starts with the same stack; blinds double every few hands; the last player with chips wins.
@@ -63,7 +65,8 @@ Short a player? Tap **Play bots right now** on the home page, or **Fill empty se
 3. Each browser remembers its seat. To use the same seat on your phone, use **Other device** to copy a personal link (it signs in as you, so don't share it).
 4. "Go" is said for you when you can't play, but **cards are never played automatically**, even when only one is legal: how fast a card appeared would tell the table what you're holding. Bots take a varied amount of time on every play for the same reason. Each automatic step (Go, the go and last-card points, counting the hands, the next deal) happens on its own beat with a short pause, so you can follow what happened. When a game ends, everyone's hands and the crib are revealed, with what any uncounted hand would have scored. Set `PACE` to scale every pause (`PACE=0.5` is twice as fast).
 5. If more than one person has the game open, they see each other's moves instantly (Server-Sent Events).
-6. **Push notifications.** Tap **Turn on** (or the 🔔) in a game and you'll get a notification when it's your turn, when a new hand is dealt, and when the game ends, even with the app closed. You never get one for your own moves. Turning it on for one game means the device is subscribed to your other games too; you can turn it off per game.
+6. **Push notifications** are skipped while you have that game open on screen (the page checks in every 20 seconds and says so right away when it's hidden or closed); you see the in-app pop-up instead.
+7. **Push notifications.** Tap **Turn on** (or the 🔔) in a game and you'll get a notification when it's your turn, when a new hand is dealt, and when the game ends, even with the app closed. You never get one for your own moves. Turning it on for one game means the device is subscribed to your other games too; you can turn it off per game.
 
 ### Notifications on iPhone
 

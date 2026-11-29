@@ -8,6 +8,7 @@ import { openStore } from './store.js';
 import { createPusher, turnNotifications } from './push.js';
 import { BOT_NAMES } from './bot.js';
 import { computeStats } from './stats.js';
+import { markPresence, isWatching, withoutWatching } from './presence.js';
 import { RuleError } from './engine.js';
 import { gameFor, gameModule, rematchSettings, typeOf, GAMES } from './games.js';
 
@@ -108,7 +109,7 @@ function save(game, before = null, actorSeat = null) {
   game.updatedAt = Date.now();
   store.put(game);
   broadcast(game);
-  if (before) pusher.notify(game, turnNotifications(before, game, actorSeat)).catch(() => {});
+  if (before) pusher.notify(game, withoutWatching(game.id, turnNotifications(before, game, actorSeat))).catch(() => {});
   scheduleBots(game.id);
 }
 
@@ -165,6 +166,34 @@ function requireSeat(game, req) {
   const seat = seatFor(game, req);
   if (seat === null) throw new HttpError(403, "You're not a player in this game");
   return seat;
+}
+
+// --- chat helpers -----------------------------------------------------------------
+const CHAT_MAX = 300;
+const chatTimes = new Map(); // `${game}:${seat}` -> recent message times
+function chatAllowed(gameId, seat) {
+  const key = `${gameId}:${seat}`;
+  const now = Date.now();
+  const recent = (chatTimes.get(key) || []).filter((t) => now - t < 10_000);
+  if (recent.length >= 5) return false; // at most 5 messages per 10 seconds
+  recent.push(now);
+  chatTimes.set(key, recent);
+  return true;
+}
+const chatPushed = new Map(); // `${game}:${seat}` -> last chat notification time
+const CHAT_PUSH_GAP = 2 * 60_000;
+/** Push a chat message to the other players, at most once per person per game every 2 minutes. */
+function notifyChat(game, fromSeat, text) {
+  const now = Date.now();
+  const notes = [];
+  game.players.forEach((p, seat) => {
+    if (seat === fromSeat || p.bot || isWatching(game.id, seat, now)) return; // they can see it already
+    const key = `${game.id}:${seat}`;
+    if (now - (chatPushed.get(key) || 0) < CHAT_PUSH_GAP) return;
+    chatPushed.set(key, now);
+    notes.push({ seat, title: `${game.players[fromSeat].name} in the chat`, body: text.length > 120 ? `${text.slice(0, 117)}…` : text });
+  });
+  if (notes.length) pusher.notify(game, notes).catch(() => {});
 }
 
 // --- API routes ---------------------------------------------------------------
@@ -257,7 +286,7 @@ const routes = [
       }
       next.version = 1;
       store.put(next);
-      pusher.notify(next, turnNotifications(lobby, next, seat)).catch(() => {});
+      pusher.notify(next, withoutWatching(next.id, turnNotifications(lobby, next, seat))).catch(() => {});
       scheduleBots(next.id);
       game.nextGameId = next.id;
       save(game);
@@ -307,6 +336,38 @@ const routes = [
   }],
 
   // Background music: every audio file in public/music, so adding a track needs no code change.
+  // Table chat: players only (anyone with the link can watch the cards, but not read the table talk).
+  ['GET', /^\/api\/games\/([a-z0-9]+)\/chat$/, async (req, res, [id]) => {
+    const game = loadGame(id);
+    requireSeat(game, req);
+    const after = Number(new URL(req.url, 'http://x').searchParams.get('after')) || 0;
+    send(res, 200, { messages: store.chatSince(id, after) });
+  }],
+
+  ['POST', /^\/api\/games\/([a-z0-9]+)\/chat$/, async (req, res, [id]) => {
+    const game = loadGame(id);
+    const seat = requireSeat(game, req);
+    const { text: raw } = await readJson(req);
+    const text = String(raw ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, CHAT_MAX);
+    if (!text) throw new HttpError(400, 'Type a message first');
+    if (!chatAllowed(id, seat)) throw new HttpError(429, 'Slow down a little');
+    const msg = store.addChat(id, { seat, name: game.players[seat].name, text });
+    // Only "something new" goes over the live channel (watchers can listen to it); players fetch the text.
+    const subs = subscribers.get(id);
+    if (subs) for (const r of subs) r.write(`event: chat\ndata: ${JSON.stringify({ id: msg.id })}\n\n`);
+    notifyChat(game, seat, text);
+    send(res, 201, msg);
+  }],
+
+  // The game page reports whether it's on screen, so we don't push notifications at someone who's looking.
+  ['POST', /^\/api\/games\/([a-z0-9]+)\/presence$/, async (req, res, [id]) => {
+    const game = loadGame(id);
+    const seat = requireSeat(game, req);
+    const { visible } = await readJson(req);
+    markPresence(id, seat, visible === true);
+    send(res, 200, { ok: true });
+  }],
+
   ['GET', /^\/api\/music$/, async (_req, res) => {
     let files = [];
     try {

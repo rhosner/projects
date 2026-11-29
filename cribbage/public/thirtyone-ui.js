@@ -1,5 +1,5 @@
 // Thirty-One table: rendering and controls, used by app.js when type is 'thirtyone'.
-import { esc, cardHTML, backHTML, cardText, sortCards, suitSVG } from './ui.js';
+import { esc, cardHTML, backHTML, cardText, sortCards, suitSVG, isDoubleTap } from './ui.js';
 import { seatColor, ordinal } from './holdem-ui.js';
 
 const POINTS = (c) => (c[0] === 'A' ? 11 : Math.min(10, 'A23456789TJQK'.indexOf(c[0]) + 1));
@@ -139,10 +139,10 @@ export function bindThirtyOne(v, G, act, rerender) {
   for (const el of document.querySelectorAll('.t1-me .hand-card.interactive')) {
     const card = el.dataset.card;
     el.onclick = () => {
+      if (isDoubleTap(G, card)) return act('act', { action: { type: 'discard', card } }); // double-tap discards at once
       G.t1Selected = G.t1Selected === card ? null : card;
       rerender();
     };
-    el.ondblclick = () => act('act', { action: { type: 'discard', card } });
     el.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
