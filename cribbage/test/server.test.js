@@ -318,3 +318,11 @@ test('chat: players only, text never on the live channel, limits enforced', asyn
   assert.ok(streamed.includes('event: chat'), 'live channel announces new messages');
   assert.ok(!streamed.includes('secret plan'), 'but never carries the text');
 });
+
+test('presence endpoint: players only', async () => {
+  const created = await call('/api/games', { method: 'POST', body: { name: 'Pia', numPlayers: 2 } });
+  const { id, token } = created.data;
+  assert.equal((await call(`/api/games/${id}/presence`, { method: 'POST', body: { visible: true } })).status, 403);
+  assert.equal((await call(`/api/games/${id}/presence`, { method: 'POST', token, body: { visible: true } })).status, 200);
+  assert.equal((await call(`/api/games/${id}/presence`, { method: 'POST', token, body: { visible: false } })).status, 200);
+});

@@ -8,6 +8,7 @@ import { openStore } from './store.js';
 import { createPusher, turnNotifications } from './push.js';
 import { BOT_NAMES } from './bot.js';
 import { computeStats } from './stats.js';
+import { markPresence, isWatching, withoutWatching } from './presence.js';
 import { RuleError } from './engine.js';
 import { gameFor, gameModule, rematchSettings, typeOf, GAMES } from './games.js';
 
@@ -108,7 +109,7 @@ function save(game, before = null, actorSeat = null) {
   game.updatedAt = Date.now();
   store.put(game);
   broadcast(game);
-  if (before) pusher.notify(game, turnNotifications(before, game, actorSeat)).catch(() => {});
+  if (before) pusher.notify(game, withoutWatching(game.id, turnNotifications(before, game, actorSeat))).catch(() => {});
   scheduleBots(game.id);
 }
 
@@ -186,7 +187,7 @@ function notifyChat(game, fromSeat, text) {
   const now = Date.now();
   const notes = [];
   game.players.forEach((p, seat) => {
-    if (seat === fromSeat || p.bot) return;
+    if (seat === fromSeat || p.bot || isWatching(game.id, seat, now)) return; // they can see it already
     const key = `${game.id}:${seat}`;
     if (now - (chatPushed.get(key) || 0) < CHAT_PUSH_GAP) return;
     chatPushed.set(key, now);
@@ -285,7 +286,7 @@ const routes = [
       }
       next.version = 1;
       store.put(next);
-      pusher.notify(next, turnNotifications(lobby, next, seat)).catch(() => {});
+      pusher.notify(next, withoutWatching(next.id, turnNotifications(lobby, next, seat))).catch(() => {});
       scheduleBots(next.id);
       game.nextGameId = next.id;
       save(game);
@@ -356,6 +357,15 @@ const routes = [
     if (subs) for (const r of subs) r.write(`event: chat\ndata: ${JSON.stringify({ id: msg.id })}\n\n`);
     notifyChat(game, seat, text);
     send(res, 201, msg);
+  }],
+
+  // The game page reports whether it's on screen, so we don't push notifications at someone who's looking.
+  ['POST', /^\/api\/games\/([a-z0-9]+)\/presence$/, async (req, res, [id]) => {
+    const game = loadGame(id);
+    const seat = requireSeat(game, req);
+    const { visible } = await readJson(req);
+    markPresence(id, seat, visible === true);
+    send(res, 200, { ok: true });
   }],
 
   ['GET', /^\/api\/music$/, async (_req, res) => {

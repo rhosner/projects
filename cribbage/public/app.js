@@ -1,5 +1,5 @@
 import {
-  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor,
+  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor,
 } from './ui.js';
 import {
   pushAvailability, ensureSubscription, currentSubscription, registerServiceWorker, isStandalone,
@@ -106,12 +106,12 @@ function importLink(text) {
 // ({ api, subscribe }); the real app talks to the server.
 const LOCAL = window.CRIB_TRANSPORT || null;
 
-async function api(path, { method = 'GET', body, gameId } = {}) {
+async function api(path, { method = 'GET', body, gameId, keepalive = false } = {}) {
   if (LOCAL) return LOCAL.api(path, { method, body, token: gameId && local.token(gameId), playerKey: local.playerKey() });
   const headers = { 'Content-Type': 'application/json', 'X-Player-Key': local.playerKey() };
   const token = gameId && local.token(gameId);
   if (token) headers['X-Player-Token'] = token;
-  const res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, keepalive });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { status: res.status });
   return data;
@@ -742,6 +742,10 @@ function mountGame(id) {
 
   function notifyIfTurn(v) {
     document.title = v.yourTurn ? '● Your turn · Card Night' : 'Card Night';
+    if (v.you !== null && !G.presenceSent) {
+      G.presenceSent = true;
+      presence(!document.hidden);
+    }
     if (v.you !== null && !G.chatLoaded && !G.chatLoading) {
       G.chatLoading = true;
       loadChat();
@@ -1339,14 +1343,16 @@ function mountGame(id) {
         }
         render();
       };
-      el.onclick = toggle;
+      el.onclick = () => {
+        if (canPlay && isDoubleTap(G, c)) return act('play', { card: c }); // double-tap plays at once
+        toggle();
+      };
       el.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           toggle();
         }
       };
-      if (canPlay) el.ondblclick = () => act('play', { card: c });
     }
     const d = $('#do-discard');
     if (d) d.onclick = () => act('discard', { cards: G.selected });
@@ -1366,6 +1372,12 @@ function mountGame(id) {
   }
 
   // --- sidebar ---------------------------------------------------------------
+  // --- presence: tell the server when this game is on screen, so it doesn't push notifications at us ---
+  function presence(visible) {
+    if (LOCAL || !G.view || G.view.you === null) return;
+    api(`/games/${id}/presence`, { method: 'POST', body: { visible }, gameId: id, keepalive: true }).catch(() => {});
+  }
+
   // --- chat --------------------------------------------------------------------
   const REACTIONS = ['👍', '😂', '😮', '🔥', 'GG'];
   function chatHTML(v) {
@@ -1662,14 +1674,23 @@ function mountGame(id) {
   refresh();
   const poll = setInterval(refresh, 30_000); // safety net if the event stream drops silently
   const timerTick = setInterval(() => tickTimers(G.view, G.clockOffset), 250);
-  const onVis = () => !document.hidden && refresh();
+  const onVis = () => {
+    presence(!document.hidden);
+    if (!document.hidden) refresh();
+  };
   document.addEventListener('visibilitychange', onVis);
+  const presenceTimer = setInterval(() => !document.hidden && presence(true), 20_000);
+  const onPageHide = () => presence(false);
+  window.addEventListener('pagehide', onPageHide);
   const onResize = () => G.view && isCribbage(G.view) && G.view.status !== 'lobby' && G.view.you !== null && renderBoard(G.view);
   window.addEventListener('resize', onResize);
 
   return () => {
+    presence(false); // leaving this game (e.g. back to the home page)
     G.alive = false;
     clearInterval(timerTick);
+    clearInterval(presenceTimer);
+    window.removeEventListener('pagehide', onPageHide);
     es?.close();
     clearInterval(poll);
     document.removeEventListener('visibilitychange', onVis);
