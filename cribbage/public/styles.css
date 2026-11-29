@@ -598,6 +598,30 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .pts-pill.quiet { background: transparent; border-color: var(--line); color: var(--muted); font-weight: 500; }
 .me-head .pts-pill { margin-left: 4px; }
 
+/* ---------- chat ---------- */
+.unread { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #03140c; font-size: 11px; font-weight: 800; margin-left: 4px; }
+.chat-btn { position: relative; }
+.chat-btn .unread { position: absolute; top: -6px; right: -6px; margin: 0; }
+.side-body.chat { display: flex; flex-direction: column; }
+.chat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; align-content: start; }
+.chat-msg { display: grid; justify-items: start; gap: 2px; }
+.chat-msg.mine { justify-items: end; }
+.chat-name { font-size: 11.5px; font-weight: 700; color: var(--c); margin-top: 8px; }
+.chat-bubble { max-width: 85%; padding: 7px 11px; border-radius: 14px 14px 14px 4px; background: var(--panel-2); border: 1px solid var(--line); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-msg.mine .chat-bubble { border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--c) 22%, #0b1a14); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.chat-empty { padding: 20px 0; text-align: center; font-size: 13px; }
+.chat-compose { border-top: 1px solid var(--line); padding: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.chat-form .btn { flex: none; }
+.chat-reacts { display: flex; gap: 6px; }
+.react { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 10px; cursor: pointer; font-size: 14px; color: var(--text); font-weight: 700; }
+.react:hover { border-color: var(--accent); }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; background: rgba(0,0,0,.3); border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; color: var(--text); outline: none; }
+.chat-form input:focus { border-color: var(--accent); }
+.toast.chat { background: #0f1f18; border-color: var(--line-2); color: var(--text); left: auto; right: 24px; transform: translate(0, 20px); max-width: min(360px, calc(100vw - 32px)); }
+.toast.chat.show { transform: none; }
+@media (max-width: 1080px) { .side-col { max-height: 520px; } }
+
 /* ---------- game over bar ---------- */
 .over-bar {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 16px;

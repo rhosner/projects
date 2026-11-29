@@ -601,6 +601,11 @@ function mountGame(id) {
     dealtHand: null,
     raiseTo: null,
     t1Selected: null,
+    chat: [],
+    chatLast: 0,
+    chatLoaded: false,
+    chatDraft: '',
+    unread: 0,
     lastTop: null,
     clockOffset: 0,
     soundOpen: false,
@@ -737,6 +742,10 @@ function mountGame(id) {
 
   function notifyIfTurn(v) {
     document.title = v.yourTurn ? '● Your turn · Card Night' : 'Card Night';
+    if (v.you !== null && !G.chatLoaded && !G.chatLoading) {
+      G.chatLoading = true;
+      loadChat();
+    }
     if (v.you !== null && !G.pushSynced && !LOCAL) {
       G.pushSynced = true;
       syncPush();
@@ -881,7 +890,7 @@ function mountGame(id) {
     $('#table').innerHTML = table;
     if (crib) animateTable(before, G.animView, v);
     G.animView = v;
-    $('#side').innerHTML = sideHTML(v);
+    renderSide(v);
     bindTable(v);
     if (v.status !== 'lobby' && v.type === 'holdem') bindHoldem(v, G, act);
     if (v.status !== 'lobby' && v.type === 'thirtyone') bindThirtyOne(v, G, act, render);
@@ -999,6 +1008,7 @@ function mountGame(id) {
     $('#topbar').innerHTML = `${brand}
       <div class="top-meta">${meta}</div>
       <div class="top-actions">
+        ${v.you !== null ? `<button class="icon-btn chat-btn" id="chat-jump" title="Chat">💬${G.unread ? `<span class="unread">${G.unread}</span>` : ''}</button>` : ''}
         ${soundMenuHTML()}
         ${showBell ? `<button class="icon-btn ${notifOn ? 'bell-on' : ''}" id="notif" title="${notifOn ? 'Notifications on (tap to turn off)' : 'Turn on notifications'}" aria-pressed="${notifOn}">${notifOn ? '🔔' : '🔕'}</button>` : ''}
         ${LOCAL ? '<span class="pill">Demo · runs in your browser</span>' : '<button class="btn ghost" id="invite">Invite</button>'}
@@ -1016,6 +1026,17 @@ function mountGame(id) {
     const n = $('#notif');
     if (n) {
       n.onclick = () => (pushOn() ? disablePush() : enablePush());
+    }
+    const cj = $('#chat-jump');
+    if (cj) {
+      cj.onclick = () => {
+        G.tab = 'chat';
+        G.unread = 0;
+        renderSide(G.view);
+        renderTopbar(G.view);
+        $('#side').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        $('#chat-input')?.focus({ preventScroll: true });
+      };
     }
     const menu = $('#sound-menu');
     menu.ontoggle = () => (G.soundOpen = menu.open);
@@ -1342,19 +1363,112 @@ function mountGame(id) {
     const si = $('#share-invite');
     if (si) si.onclick = () => navigator.share({ title: `Join my ${gameName(v)} game`, url: `${location.origin}/g/${id}` }).catch(() => {});
 
-    for (const t of app.querySelectorAll('[data-tab]')) {
-      t.onclick = () => {
-        G.tab = t.dataset.tab;
-        $('#side').innerHTML = sideHTML(v);
-        bindTable(v);
-      };
-    }
   }
 
   // --- sidebar ---------------------------------------------------------------
+  // --- chat --------------------------------------------------------------------
+  const REACTIONS = ['👍', '😂', '😮', '🔥', 'GG'];
+  function chatHTML(v) {
+    const color = (seat) => (isCribbage(v) ? SIDE_COLORS[v.players[seat]?.side ?? 0] : seatColor(seat));
+    let lastSeat = null;
+    const msgs = G.chat.map((m) => {
+      const mine = m.seat === v.you;
+      const head = m.seat !== lastSeat ? `<span class="chat-name" style="--c:${color(m.seat)}">${mine ? 'You' : esc(m.name)}</span>` : '';
+      lastSeat = m.seat;
+      const time = new Date(m.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return `<li class="chat-msg ${mine ? 'mine' : ''}" style="--c:${color(m.seat)}">${head}<span class="chat-bubble" title="${time}">${esc(m.text)}</span></li>`;
+    }).join('');
+    return `<div class="side-body chat">
+        <ul class="chat-list" id="chat-list">${msgs || '<li class="chat-empty muted">No messages yet. Say hi to the table.</li>'}</ul>
+      </div>
+      <div class="chat-compose">
+        <div class="chat-reacts">${REACTIONS.map((r) => `<button type="button" class="react" data-react="${r}">${r}</button>`).join('')}</div>
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <input id="chat-input" maxlength="300" placeholder="Message the table" aria-label="Message the table">
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+      </div>`;
+  }
+
+  /** Redraw the sidebar without losing a half-typed chat message. */
+  function renderSide(v) {
+    const typing = document.activeElement?.id === 'chat-input';
+    $('#side').innerHTML = sideHTML(v);
+    for (const t of app.querySelectorAll('[data-tab]')) {
+      t.onclick = () => {
+        G.tab = t.dataset.tab;
+        if (G.tab === 'chat') G.unread = 0;
+        renderSide(G.view);
+        renderTopbar(G.view);
+        if (G.tab === 'chat') $('#chat-input')?.focus({ preventScroll: true });
+      };
+    }
+    if (G.tab !== 'chat') return;
+    const input = $('#chat-input');
+    input.value = G.chatDraft;
+    input.oninput = () => (G.chatDraft = input.value);
+    if (typing) input.focus({ preventScroll: true });
+    const list = $('#chat-list');
+    list.parentElement.scrollTop = list.parentElement.scrollHeight;
+    $('#chat-form').onsubmit = (e) => {
+      e.preventDefault();
+      sendChat(input.value);
+    };
+    for (const b of app.querySelectorAll('[data-react]')) b.onclick = () => sendChat(b.dataset.react);
+  }
+
+  async function sendChat(text) {
+    text = String(text).trim();
+    if (!text) return;
+    try {
+      const m = await api(`/games/${id}/chat`, { method: 'POST', body: { text }, gameId: id });
+      if (text === G.chatDraft.trim()) G.chatDraft = '';
+      addChat([m]);
+      renderSide(G.view);
+      $('#chat-input')?.focus({ preventScroll: true });
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  function addChat(messages) {
+    const fresh = messages.filter((m) => m.id > G.chatLast);
+    if (!fresh.length) return [];
+    G.chat = [...G.chat, ...fresh].slice(-200);
+    G.chatLast = G.chat.at(-1).id;
+    return fresh;
+  }
+
+  async function loadChat() {
+    if (!G.view || G.view.you === null) return;
+    try {
+      const { messages } = await api(`/games/${id}/chat?after=${G.chatLast}`, { gameId: id });
+      const fresh = addChat(messages);
+      const fromOthers = fresh.filter((m) => m.seat !== G.view.you);
+      if (G.chatLoaded && fromOthers.length) {
+        const looking = G.tab === 'chat' && !document.hidden;
+        if (!looking) {
+          G.unread += fromOthers.length;
+          const last = fromOthers.at(-1);
+          toast(`${last.name}: ${last.text}`, 'chat');
+        }
+        sfx.pop();
+      }
+      G.chatLoaded = true;
+      if (fresh.length) {
+        renderSide(G.view);
+        renderTopbar(G.view);
+      }
+    } catch { /* try again on the next update */ }
+  }
+
   function sideHTML(v) {
+    const canChat = v.you !== null;
+    if (G.tab === 'chat' && !canChat) G.tab = 'activity';
     const tabs = `<div class="tabs"><button data-tab="activity" class="${G.tab === 'activity' ? 'on' : ''}">Activity</button>
+      ${canChat ? `<button data-tab="chat" class="${G.tab === 'chat' ? 'on' : ''}">Chat${G.unread ? ` <span class="unread">${G.unread}</span>` : ''}</button>` : ''}
       <button data-tab="last" class="${G.tab === 'last' ? 'on' : ''}" ${v.lastHand || v.lastRound ? '' : 'disabled'}>${v.type === 'thirtyone' ? 'Last round' : 'Last hand'}</button></div>`;
+    if (G.tab === 'chat') return tabs + chatHTML(v);
     if (G.tab === 'last' && (v.lastHand || v.lastRound)) {
       const body = v.type === 'holdem' ? holdemLastHandHTML(v) : v.type === 'thirtyone' ? thirtyOneLastHTML(v) : lastHandHTML(v);
       return tabs + `<div class="side-body">${body}</div>`;
@@ -1538,6 +1652,7 @@ function mountGame(id) {
       return;
     }
     es = new EventSource(`/api/games/${id}/events`);
+    es.addEventListener('chat', () => loadChat());
     es.addEventListener('update', (e) => {
       const { version } = JSON.parse(e.data);
       if (!G.view || version !== G.view.version) refresh();

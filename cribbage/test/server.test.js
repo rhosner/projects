@@ -271,3 +271,50 @@ test('background music: lists audio files and streams them with byte ranges (nee
   assert.equal(bad.status, 416);
   assert.equal((await fetch(`${BASE}/music/..%2F..%2Fpackage.json`)).status, 404, 'no escaping the music folder');
 });
+
+test('chat: players only, text never on the live channel, limits enforced', async () => {
+  const created = await call('/api/games', { method: 'POST', body: { name: 'Cora', numPlayers: 2 } });
+  const { id, token } = created.data;
+  const join = await call(`/api/games/${id}/join`, { method: 'POST', body: { name: 'Dex' } });
+  const t2 = join.data.token;
+
+  // Listen to the live channel as an outsider (no token) to make sure no text leaks.
+  const ctrl = new AbortController();
+  const live = await fetch(`${BASE}/api/games/${id}/events`, { signal: ctrl.signal });
+  const reader = live.body.getReader();
+  let streamed = '';
+  const reading = (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        streamed += new TextDecoder().decode(value);
+      }
+    } catch { /* aborted */ }
+  })();
+
+  assert.equal((await call(`/api/games/${id}/chat`, { method: 'POST', body: { text: 'hi' } })).status, 403, 'watchers cannot post');
+  assert.equal((await call(`/api/games/${id}/chat`)).status, 403, 'watchers cannot read');
+  assert.equal((await call(`/api/games/${id}/chat`, { method: 'POST', token, body: { text: '   ' } })).status, 400);
+  const m1 = await call(`/api/games/${id}/chat`, { method: 'POST', token, body: { text: 'secret plan 🃏' } });
+  assert.equal(m1.status, 201);
+  assert.deepEqual([m1.data.seat, m1.data.name, m1.data.text], [0, 'Cora', 'secret plan 🃏']);
+  const m2 = await call(`/api/games/${id}/chat`, { method: 'POST', token: t2, body: { text: 'x'.repeat(500) } });
+  assert.equal(m2.data.text.length, 300, 'long messages are trimmed');
+
+  const all = await call(`/api/games/${id}/chat`, { token: t2 });
+  assert.deepEqual(all.data.messages.map((m) => m.name), ['Cora', 'Dex']);
+  const after = await call(`/api/games/${id}/chat?after=${m1.data.id}`, { token });
+  assert.deepEqual(after.data.messages.map((m) => m.id), [m2.data.id], 'only newer messages');
+
+  // Rate limit: 5 per 10 seconds per player (Cora has sent 1).
+  const codes = [];
+  for (let i = 0; i < 5; i++) codes.push((await call(`/api/games/${id}/chat`, { method: 'POST', token, body: { text: `m${i}` } })).status);
+  assert.deepEqual(codes, [201, 201, 201, 201, 429]);
+
+  await new Promise((r) => setTimeout(r, 100));
+  ctrl.abort();
+  await reading;
+  assert.ok(streamed.includes('event: chat'), 'live channel announces new messages');
+  assert.ok(!streamed.includes('secret plan'), 'but never carries the text');
+});

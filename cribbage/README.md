@@ -15,6 +15,8 @@ Card games for friends: **cribbage** and **Thirty-One** you can play on your own
 
 **Your hand's value** shows next to your name in every game (only your own): cribbage points as you pick crib cards ("Keeping these: 8 pts before the cut") and then with the starter; Hold'em's current hand ("Pocket Kings", "Two pair, Jacks and Fours"); Thirty-One's hand value, and "Best keep" while holding four cards.
 
+**Chat:** every game has a Chat tab (and a 💬 button in the top bar) for the players at the table, with one-tap reactions (👍 😂 😮 🔥 GG). Only seated players can read or post; people watching through the link can't. New messages show as a pop-up and an unread count, and send a push notification at most once per person per game every 2 minutes. Messages are up to 300 characters, 5 per 10 seconds; the last 200 per game are kept, and a rematch starts a fresh chat.
+
 ## Texas Hold'em
 
 No-limit tournament for 2–9 players. Everyone starts with the same stack; blinds double every few hands; the last player with chips wins.
