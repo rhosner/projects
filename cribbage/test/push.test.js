@@ -180,3 +180,16 @@ test('turnNotifications: who gets pinged, and when', () => {
   assert.ok(dealt >= 2);
   assert.equal(g.status, 'finished');
 });
+
+test('presence: no push to someone who has the game open on screen', async () => {
+  const { markPresence, isWatching, withoutWatching, PRESENCE_TTL } = await import('../src/presence.js');
+  const t0 = 1_000_000;
+  markPresence('gp', 0, true, t0);
+  assert.equal(isWatching('gp', 0, t0 + 1000), true);
+  assert.equal(isWatching('gp', 1, t0), false, 'other seats are away');
+  assert.deepEqual(withoutWatching('gp', [{ seat: 0 }, { seat: 1 }], t0 + 1000).map((n) => n.seat), [1]);
+  assert.equal(isWatching('gp', 0, t0 + PRESENCE_TTL + 1), false, 'a page that stops checking in counts as away');
+  markPresence('gp', 0, true, t0);
+  markPresence('gp', 0, false, t0 + 10);
+  assert.equal(isWatching('gp', 0, t0 + 20), false, 'hidden or closed: away right away');
+});

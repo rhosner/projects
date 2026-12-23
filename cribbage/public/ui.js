@@ -74,6 +74,19 @@ export function cardHTML(c, { cls = '', attrs = '', inner = '' } = {}) {
     <span class="idx tl"><b>${r}</b><span>${s}</span></span>${center}<span class="idx br"><b>${r}</b><span>${s}</span></span>${inner}</div>`;
 }
 
+/**
+ * Our own double-tap: the same card tapped twice within 400ms. The browser's
+ * dblclick is unreliable on phones (and its double-tap gesture is turned off so
+ * quick taps on two cards both count). State lives on `G`, so it survives the
+ * hand being redrawn between taps.
+ */
+export function isDoubleTap(G, key) {
+  const now = performance.now();
+  const hit = G.lastTap?.key === key && now - G.lastTap.t < 400;
+  G.lastTap = hit ? null : { key, t: now };
+  return hit;
+}
+
 export const backHTML = (cls = '', attrs = '') => `<div class="card back ${cls}" ${attrs} aria-hidden="true"><span></span></div>`;
 
 export const miniCard = (c, attrs = '') =>
