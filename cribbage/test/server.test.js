@@ -253,6 +253,43 @@ test('Thirty-One over HTTP: draw, discard, knock; game finishes; own leaderboard
   assert.equal(me.botWins + me.botLosses, 1, 'a game against bots');
 });
 
+test('Truco over HTTP: both versions play to the end through /act, with their own leaderboards', async () => {
+  for (const [type, target] of [['truco-ar', 30], ['truco-br', 12]]) {
+    const key = `${type}-player-key`;
+    assert.equal((await call('/api/games', { method: 'POST', body: { type, name: 'Tina', numPlayers: 3 } })).status, 400);
+    const created = await call('/api/games', { method: 'POST', key, body: { type, name: 'Tina', numPlayers: 4, settings: { flor: true } } });
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const { id, token } = created.data;
+    let v = (await call(`/api/games/${id}/bots`, { method: 'POST', token })).data;
+    assert.deepEqual([v.type, v.status, v.teams, v.settings.flor], [type, 'playing', true, type === 'truco-ar']);
+    assert.equal((await call(`/api/games/${id}/act`, { method: 'POST', token, body: {} })).status, 400, 'an empty move is refused cleanly');
+    for (let guard = 0; guard < 8000; guard++) {
+      v = (await call(`/api/games/${id}`, { token, key })).data;
+      if (v.status === 'finished') break;
+      if (!v.yourTurn) {
+        await new Promise((r) => setTimeout(r, 3));
+        continue;
+      }
+      const action = v.actions.includes('play') ? { type: 'play', card: v.hand[0] } : { type: v.actions[0] };
+      const r = await call(`/api/games/${id}/act`, { method: 'POST', token, body: { action } });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+    }
+    assert.equal(v.status, 'finished');
+    assert.equal(v.scores[v.winner], target);
+    const stats = (await call(`/api/stats?game=${type}`, { key })).data;
+    const me = stats.players.find((p) => p.id === stats.you);
+    assert.equal(me.botWins + me.botLosses, 1);
+    const next = (await call(`/api/games/${id}/rematch`, { method: 'POST', token })).data.id;
+    v = (await call(`/api/games/${next}`, { token })).data;
+    assert.deepEqual([v.type, v.status, v.you, v.settings.flor], [type, 'playing', 0, type === 'truco-ar']);
+  }
+});
+
+test('pages and assets are served (on Windows too), and nothing outside public/', async () => {
+  for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
+  for (const path of ['/..%2fpackage.json', '/..%5cpackage.json', '/%2e%2e%5csrc%5cserver.js']) assert.equal((await fetch(BASE + path)).status, 404, path);
+});
+
 test('background music: lists audio files and streams them with byte ranges (needed by iPhone Safari)', async () => {
   const list = await call('/api/music');
   assert.deepEqual(list.data.tracks, [{ url: '/music/late-night_jazz.mp3', title: 'Late night jazz' }], 'only audio files, nicely named');

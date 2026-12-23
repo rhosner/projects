@@ -9,9 +9,11 @@ import {
   holdemTableHTML, bindHoldem, tickTimers, holdemLastHandHTML, holdemOverHTML, seatColor, chips as chipsHTML, ordinal,
 } from './holdem-ui.js';
 import { thirtyOneTableHTML, bindThirtyOne, thirtyOneLastHTML, thirtyOneOverHTML } from './thirtyone-ui.js';
+import { isTruco, trucoTableHTML, bindTruco, trucoLastHTML, trucoOverHTML } from './truco-ui.js';
 
-const GAME_NAMES = { cribbage: 'Cribbage', holdem: 'Texas Hold’em', thirtyone: 'Thirty-One' };
+const GAME_NAMES = { cribbage: 'Cribbage', holdem: 'Texas Hold’em', thirtyone: 'Thirty-One', 'truco-ar': 'Truco Argentino', 'truco-br': 'Truco Paulista' };
 const isCribbage = (v) => (v.type ?? 'cribbage') === 'cribbage';
+const hasSides = (v) => isCribbage(v) || isTruco(v); // scored by side, possibly in teams
 const gameName = (v) => GAME_NAMES[v.type ?? 'cribbage'];
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -241,7 +243,7 @@ async function renderLeaders() {
   if (!el) return;
   const rows = data.players;
   if (!rows.length) {
-    el.innerHTML = `<div class="empty"><p>No finished ${GAME_NAMES[leaderGame]} games yet. Records show up here when a game ends${leaderGame === 'holdem' ? ' (one player holds every chip)' : leaderGame === 'thirtyone' ? ' (one player is left)' : ' (someone reaches 121)'}.</p></div>`;
+    el.innerHTML = `<div class="empty"><p>No finished ${GAME_NAMES[leaderGame]} games yet. Records show up here when a game ends${leaderGame === 'holdem' ? ' (one player holds every chip)' : leaderGame === 'thirtyone' ? ' (one player is left)' : ` (someone reaches ${{ 'truco-ar': 30, 'truco-br': 12 }[leaderGame] ?? 121})`}.</p></div>`;
     return;
   }
   const me = rows.find((p) => p.id === data.you);
@@ -269,7 +271,7 @@ async function renderLeaders() {
             <b>${o.wins}–${o.losses}</b></li>`).join('') || '<li class="muted">No opponents yet</li>'}</ul>
         </div></td></tr>`).join('')}
       </tbody></table></div>
-    <p class="hint">${leaderGame !== 'cribbage' ? 'The winner (last one standing) beats everyone at the table; everyone else records a loss to the winner.' : 'Team games count as a win for both partners. In 3- and 4-player games the winner beats everyone at the table.'} Records follow each browser's player; use “Move your games to another device” on the home page to keep one record across your phone and computer.</p>`;
+    <p class="hint">${leaderGame.startsWith('truco') ? 'Team games count as a win for both partners.' : leaderGame !== 'cribbage' ? 'The winner (last one standing) beats everyone at the table; everyone else records a loss to the winner.' : 'Team games count as a win for both partners. In 3- and 4-player games the winner beats everyone at the table.'} Records follow each browser's player; use “Move your games to another device” on the home page to keep one record across your phone and computer.</p>`;
   for (const row of el.querySelectorAll('.lb-row')) {
     const toggle = () => {
       const detail = row.nextElementSibling;
@@ -293,7 +295,7 @@ function renderHome() {
       <header class="topbar">${brand}<div class="top-actions"><a class="btn ghost" href="/leaders" data-link>🏆 Leaderboard</a></div></header>
       <section class="hero">
         <h1>Card games with your friends,<br><span class="grad">wherever they are.</span></h1>
-        <p>Cribbage and Thirty-One you can play on your own time, and Texas Hold’em for game night. Every game saves itself.</p>
+        <p>Cribbage, Truco and Thirty-One you can play on your own time, and Texas Hold’em for game night. Every game saves itself.</p>
       </section>
       <div class="home-grid">
         <form class="panel create" id="create">
@@ -302,6 +304,8 @@ function renderHome() {
             <button type="button" role="radio" data-game="cribbage" aria-checked="${game === 'cribbage'}"><span class="gp-icon">♣</span><b>Cribbage</b><small>2–4 players · play anytime</small></button>
             <button type="button" role="radio" data-game="holdem" aria-checked="${game === 'holdem'}"><span class="gp-icon">♠</span><b>Texas Hold’em</b><small>2–9 players · play live</small></button>
             <button type="button" role="radio" data-game="thirtyone" aria-checked="${game === 'thirtyone'}"><span class="gp-icon">31</span><b>Thirty-One</b><small>2–8 players · play anytime</small></button>
+            <button type="button" role="radio" data-game="truco-ar" aria-checked="${game === 'truco-ar'}"><span class="gp-icon">30</span><b>Truco Argentino</b><small>2 or 2 v 2 · play anytime</small></button>
+            <button type="button" role="radio" data-game="truco-br" aria-checked="${game === 'truco-br'}"><span class="gp-icon">12</span><b>Truco Paulista</b><small>2 or 2 v 2 · play anytime</small></button>
           </div>
           <label class="field"><span>Your name</span>
             <input name="name" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam" value="${esc(data.name)}" required></label>
@@ -331,6 +335,17 @@ function renderHome() {
               <label class="field"><span>Tokens each</span>${sel('t1-tokens', [[3, '3 (quick)'], [6, '6 (standard)'], [9, '9 (long)']], 6)}</label>
             </div>
             <small class="hint">Get as close to 31 in one suit as you can. Knock when you’re happy; lowest hand loses a token (a knocker who’s lowest loses 2). Hit 31 and everyone else pays. Out of tokens, you’re on your honor; lose again and you’re out.</small>
+          </div>
+          <div id="opts-truco-ar" class="game-opts" ${game === 'truco-ar' ? '' : 'hidden'}>
+            <div class="opt-grid">
+              <label class="field"><span>Players</span>${sel('ta-seats', [[2, '2 players'], [4, '4 players, 2 v 2']], 2)}</label>
+              <label class="field"><span>Flor</span>${sel('ta-flor', [['no', 'Without Flor'], ['yes', 'With Flor']], 'no')}</label>
+            </div>
+            <small class="hint">Win two of three tricks and bluff with Truco and Envido. First to 30. Partners sit opposite.</small>
+          </div>
+          <div id="opts-truco-br" class="game-opts" ${game === 'truco-br' ? '' : 'hidden'}>
+            <label class="field"><span>Players</span>${sel('tb-seats', [[2, '2 players'], [4, '4 players, 2 v 2']], 2)}</label>
+            <small class="hint">The turned card changes the trumps every hand. Raise the stakes from 1 up to 12. First to 12. Partners sit opposite.</small>
           </div>
           ${LOCAL ? '' : '<button class="btn primary big" type="submit">Create game &amp; get invite link</button>'}
           <button class="btn ${LOCAL ? 'primary' : ''} big" type="button" id="vs-bot">🤖 ${LOCAL ? 'Start a game' : 'Play bots right now'}</button>
@@ -368,9 +383,7 @@ function renderHome() {
     b.onclick = () => {
       game = b.dataset.game;
       app.querySelectorAll('.game-pick [data-game]').forEach((x) => x.setAttribute('aria-checked', x === b));
-      $('#opts-cribbage').hidden = game !== 'cribbage';
-      $('#opts-holdem').hidden = game !== 'holdem';
-      $('#opts-thirtyone').hidden = game !== 'thirtyone';
+      for (const k of Object.keys(GAME_NAMES)) $(`#opts-${k}`).hidden = game !== k;
     };
   }
   $('#he-stack').onchange = () => ($('#he-stack-custom-wrap').hidden = $('#he-stack').value !== 'custom');
@@ -379,6 +392,8 @@ function renderHome() {
   function newGameBody(name) {
     if (game === 'cribbage') return { type: 'cribbage', name, numPlayers: mode[2], teams: mode[3] };
     if (game === 'thirtyone') return { type: 'thirtyone', name, numPlayers: Number($('#t1-seats').value), settings: { tokens: Number($('#t1-tokens').value) } };
+    if (game === 'truco-ar') return { type: game, name, numPlayers: Number($('#ta-seats').value), settings: { flor: $('#ta-flor').value === 'yes' } };
+    if (game === 'truco-br') return { type: game, name, numPlayers: Number($('#tb-seats').value) };
     const stack = $('#he-stack').value === 'custom' ? Number($('#he-stack-custom').value) : Number($('#he-stack').value);
     const bb = $('#he-blinds').value === 'custom' ? Number($('#he-bb-custom').value) : Number($('#he-blinds').value);
     return {
@@ -454,7 +469,7 @@ function gameRow(v) {
       <button class="icon-btn" data-forget="${esc(v.id)}" title="Remove">✕</button></div>`;
   }
   const holdem = v.type === 'holdem';
-  const solo = !isCribbage(v); // every seat plays alone
+  const solo = !hasSides(v); // every seat plays alone
   const others = v.players.filter((p) => p.seat !== v.you).map((p) => p.name);
   const title = others.length ? `vs ${others.join(', ')}` : 'Waiting for players';
   let status;
@@ -470,10 +485,10 @@ function gameRow(v) {
   let scores = '';
   if (v.status !== 'lobby' && holdem && v.you !== null) scores = `<span class="row-scores">${chipsHTML(v.players[v.you].stack)}</span>`;
   else if (v.status !== 'lobby' && v.type === 'thirtyone' && v.you !== null) scores = `<span class="row-scores">${v.players[v.you].onHonor ? 'On honor' : `${v.players[v.you].tokens} tokens`}</span>`;
-  else if (v.status !== 'lobby' && isCribbage(v)) {
+  else if (v.status !== 'lobby' && hasSides(v)) {
     scores = `<span class="row-scores">${v.scores.map((s, i) => `<span style="--c:${SIDE_COLORS[i]}">${s}</span>`).join('<i>·</i>')}</span>`;
   }
-  const kind = holdem ? `Hold’em · ${v.numPlayers} players` : v.type === 'thirtyone' ? `Thirty-One · ${v.numPlayers} players` : `Cribbage · ${v.teams ? '2 v 2' : `${v.numPlayers}-player`}`;
+  const kind = holdem ? `Hold’em · ${v.numPlayers} players` : v.type === 'thirtyone' ? `Thirty-One · ${v.numPlayers} players` : `${gameName(v)} · ${v.teams ? '2 v 2' : `${v.numPlayers}-player`}`;
   return `<a class="game-row ${v.yourTurn ? 'is-turn' : ''}" href="/g/${v.id}" data-link>
     <div><b>${esc(title)}</b><small>${kind} · updated ${timeAgo(v.updatedAt)}</small></div>
     <div class="row-right">${scores}${status}<button class="icon-btn" data-forget="${v.id}" title="Remove from list">✕</button></div></a>`;
@@ -679,7 +694,7 @@ function mountGame(id) {
       const later = (fn) => setTimeout(fn, delay);
       const who = e.seat != null ? v.players[e.seat] : null;
       if (e.card) later(() => sfx.card());
-      if (e.kind === 'hand') later(() => sfx.deal(v.type === 'holdem' ? Math.min(10, v.numPlayers * 2) : v.type === 'thirtyone' ? Math.min(10, v.numPlayers * 3) : v.numPlayers === 2 ? 6 : 5));
+      if (e.kind === 'hand') later(() => sfx.deal(v.type === 'holdem' ? Math.min(10, v.numPlayers * 2) : v.type === 'thirtyone' || isTruco(v) ? Math.min(10, v.numPlayers * 3) : v.numPlayers === 2 ? 6 : 5));
       if (e.kind === 'draw-stock' || e.kind === 'draw-discard') later(() => sfx.card());
       if (e.kind === 'street') later(() => sfx.deal(e.street === 'flop' ? 3 : 1));
       if (e.kind === 'poker-call' || e.kind === 'poker-raise') later(() => sfx.chips());
@@ -689,7 +704,7 @@ function mountGame(id) {
       // In Hold'em only the big moments get a callout (not every check and fold).
       const loud = v.type !== 'holdem' || ['poker-raise', 'poker-win', 'poker-out'].includes(e.kind) || e.calls?.some((c) => c.label.startsWith('All in'));
       if (e.calls?.length && who && loud) {
-        const is31 = e.calls.some((c) => c.label.startsWith('31'));
+        const is31 = !isTruco(v) && e.calls.some((c) => c.label.startsWith('31'));
         const isGo = e.kind === 'go' || e.kind === 'knock'; // a knock is a knock on the table
         later(() => {
           if (is31) sfx.thirtyOne();
@@ -879,7 +894,8 @@ function mountGame(id) {
     renderOverBar(v);
     const crib = isCribbage(v);
     if (!crib) {
-      $('#scores').innerHTML = '';
+      if (isTruco(v)) renderScores(v);
+      else $('#scores').innerHTML = '';
       $('#board').innerHTML = '';
       G.boardSides = 0;
     } else {
@@ -890,6 +906,7 @@ function mountGame(id) {
     const table = v.status === 'lobby' ? lobbyHTML(v)
       : v.type === 'holdem' ? holdemTableHTML(v, G)
       : v.type === 'thirtyone' ? thirtyOneTableHTML(v, G)
+      : isTruco(v) ? trucoTableHTML(v, G)
       : tableHTML(v);
     $('#table').innerHTML = table;
     if (crib) animateTable(before, G.animView, v);
@@ -898,6 +915,7 @@ function mountGame(id) {
     bindTable(v);
     if (v.status !== 'lobby' && v.type === 'holdem') bindHoldem(v, G, act);
     if (v.status !== 'lobby' && v.type === 'thirtyone') bindThirtyOne(v, G, act, render);
+    if (v.status !== 'lobby' && isTruco(v)) bindTruco(v, G, act, render);
     tickTimers(v, G.clockOffset);
     renderOverlay(v);
   }
@@ -1008,7 +1026,7 @@ function mountGame(id) {
     const meta = v.status === 'lobby' ? `${gameName(v)} · Lobby`
       : v.type === 'holdem' ? `Hold’em · Hand ${v.handNo} · Blinds ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}`
       : v.type === 'thirtyone' ? `Thirty-One · Round ${v.handNo} · ${esc(v.players[v.dealer].name)} deals`
-      : `Hand ${v.handNo} · ${esc(v.players[v.dealer].name)} deals`;
+      : `${isTruco(v) ? `${gameName(v)} · ` : ''}Hand ${v.handNo} · ${esc(v.players[v.dealer].name)} deals`;
     $('#topbar').innerHTML = `${brand}
       <div class="top-meta">${meta}</div>
       <div class="top-actions">
@@ -1127,7 +1145,7 @@ function mountGame(id) {
     const link = `${location.origin}/g/${id}`;
     const seats = Array.from({ length: v.numPlayers }, (_, i) => {
       const p = v.players[i];
-      if (!isCribbage(v)) {
+      if (!hasSides(v)) {
         return p
           ? `<li class="seat-row filled"><span class="avatar" style="--c:${seatColor(i)}">${esc(p.name[0].toUpperCase())}</span><b>${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.seat === v.you ? ' <span class="muted">(you)</span>' : ''}</b>${i === 0 ? '<span class="team" style="--c:var(--gold)">Host</span>' : ''}</li>`
           : '<li class="seat-row"><span class="avatar empty">?</span><span class="muted">Open seat</span></li>';
@@ -1137,7 +1155,7 @@ function mountGame(id) {
         ? `<li class="seat-row filled"><span class="avatar" style="--c:${SIDE_COLORS[v.teams ? i % 2 : i]}">${esc(p.name[0].toUpperCase())}</span><b>${esc(p.name)}${p.bot ? ' 🤖' : ''}${p.seat === v.you ? ' <span class="muted">(you)</span>' : ''}</b>${team}</li>`
         : `<li class="seat-row"><span class="avatar empty">?</span><span class="muted">Open seat</span>${team}</li>`;
     }).join('');
-    const holdem = !isCribbage(v); // Hold'em and Thirty-One: seat as many as you like, host starts
+    const holdem = !hasSides(v); // Hold'em and Thirty-One: seat as many as you like, host starts
     const st = v.settings;
     return `
       <div class="panel lobby">
@@ -1381,7 +1399,7 @@ function mountGame(id) {
   // --- chat --------------------------------------------------------------------
   const REACTIONS = ['👍', '😂', '😮', '🔥', 'GG'];
   function chatHTML(v) {
-    const color = (seat) => (isCribbage(v) ? SIDE_COLORS[v.players[seat]?.side ?? 0] : seatColor(seat));
+    const color = (seat) => (hasSides(v) ? SIDE_COLORS[v.players[seat]?.side ?? 0] : seatColor(seat));
     let lastSeat = null;
     const msgs = G.chat.map((m) => {
       const mine = m.seat === v.you;
@@ -1482,7 +1500,7 @@ function mountGame(id) {
       <button data-tab="last" class="${G.tab === 'last' ? 'on' : ''}" ${v.lastHand || v.lastRound ? '' : 'disabled'}>${v.type === 'thirtyone' ? 'Last round' : 'Last hand'}</button></div>`;
     if (G.tab === 'chat') return tabs + chatHTML(v);
     if (G.tab === 'last' && (v.lastHand || v.lastRound)) {
-      const body = v.type === 'holdem' ? holdemLastHandHTML(v) : v.type === 'thirtyone' ? thirtyOneLastHTML(v) : lastHandHTML(v);
+      const body = v.type === 'holdem' ? holdemLastHandHTML(v) : v.type === 'thirtyone' ? thirtyOneLastHTML(v) : isTruco(v) ? trucoLastHTML(v) : lastHandHTML(v);
       return tabs + `<div class="side-body">${body}</div>`;
     }
     let hand = null;
@@ -1561,8 +1579,8 @@ function mountGame(id) {
       el.innerHTML = '';
       return;
     }
-    const youWon = v.you !== null && (isCribbage(v) ? v.players[v.you].side === v.winner : v.winner === v.you);
-    const who = isCribbage(v) ? `${esc(sideLabel(v, v.winner))} won` : `${esc(v.players[v.winner].name)} won`;
+    const youWon = v.you !== null && (hasSides(v) ? v.players[v.you].side === v.winner : v.winner === v.you);
+    const who = hasSides(v) ? `${esc(sideLabel(v, v.winner))} won` : `${esc(v.players[v.winner].name)} won`;
     el.innerHTML = `<div class="over-bar">
       <span class="ob-icon">🏆</span>
       <div class="ob-text"><b>${youWon ? 'You won!' : who}</b><span>Game over${v.nextGameId ? ' · a rematch is ready' : ''}</span></div>
@@ -1584,12 +1602,13 @@ function mountGame(id) {
     }
     if (ov.dataset.state === 'over' || ov.dataset.state === 'over-closed') return;
     ov.dataset.state = 'over';
-    const won = v.you === v.winner;
+    const truco = isTruco(v);
+    const won = truco ? v.you !== null && v.players[v.you].side === v.winner : v.you === v.winner;
     ov.innerHTML = `<div class="modal-bg"><div class="modal panel over">
-      <div class="trophy">${won ? '🏆' : v.type === 'thirtyone' ? '31' : '♠'}</div>
-      <h2>${won ? (v.type === 'holdem' ? 'You won the tournament!' : 'You won!') : `${esc(v.players[v.winner].name)} wins`}</h2>
-      <p class="muted">${v.type === 'holdem' ? `${v.handNo} hands · blinds reached ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}` : `${v.handNo} rounds`}</p>
-      ${v.type === 'holdem' ? holdemOverHTML(v) : thirtyOneOverHTML(v)}
+      <div class="trophy">${won ? '🏆' : v.type === 'thirtyone' ? '31' : truco ? '♣' : '♠'}</div>
+      <h2>${won ? (v.type === 'holdem' ? 'You won the tournament!' : 'You won!') : truco ? `${esc(sideLabel(v, v.winner))} won` : `${esc(v.players[v.winner].name)} wins`}</h2>
+      <p class="muted">${v.type === 'holdem' ? `${v.handNo} hands · blinds reached ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}` : `${v.handNo} ${truco ? 'hands' : 'rounds'}`}</p>
+      ${v.type === 'holdem' ? holdemOverHTML(v) : truco ? trucoOverHTML(v) : thirtyOneOverHTML(v)}
       <div class="modal-actions">
         ${v.you !== null ? `<button class="btn primary big" id="rematch">${v.nextGameId ? 'Go to rematch' : 'Rematch'}</button>` : ''}
         <button class="btn ghost" id="close-ov">View table</button></div></div></div>`;

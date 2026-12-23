@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile, stat, readdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { join, extname, normalize, dirname } from 'node:path';
+import { join, extname, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.js';
 import { createPusher, turnNotifications } from './push.js';
@@ -424,7 +424,7 @@ export const trackTitle = (file) => {
 
 async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
-  let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
+  let path = posix.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
   if (path === '/' || path === '/leaders' || path.startsWith('/g/')) path = '/index.html'; // app routes
   const music = path.startsWith('/music/');
   const base = music ? MUSIC : PUBLIC;

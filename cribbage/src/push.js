@@ -3,6 +3,8 @@ import webpush from 'web-push';
 import { isTurn, sideOf } from './engine.js';
 import { holdemIsTurn, options as holdemOptions } from './holdem.js';
 import { thirtyOneIsTurn } from './thirtyone.js';
+import { TRUCO, isTruco, isTrucoTurn, trucoView } from './truco.js';
+import { gameFor } from './games.js';
 
 /**
  * Decide who should hear about a state change.
@@ -12,6 +14,7 @@ import { thirtyOneIsTurn } from './thirtyone.js';
 export function turnNotifications(before, after, actorSeat) {
   if (after.type === 'holdem') return holdemNotifications(before, after, actorSeat);
   if (after.type === 'thirtyone') return thirtyOneNotifications(before, after, actorSeat);
+  if (isTruco(after)) return trucoNotifications(before, after, actorSeat);
   const out = [];
   const names = after.players.map((p) => p.name);
   const others = (seat) => names.filter((_, i) => i !== seat).join(', ');
@@ -71,6 +74,30 @@ function thirtyOneNotifications(before, after, actorSeat) {
       ? `${after.players[after.knocker].name} knocked. This is your last turn.`
       : `Top of the discard pile: ${top ? cardName(top) : 'empty'}.`;
     out.push({ seat, title: 'Your turn in Thirty-One', body });
+  });
+  return out;
+}
+
+function trucoNotifications(before, after, actorSeat) {
+  const out = [];
+  const game = gameFor(after).name;
+  const team = (side) => after.players.filter((_, i) => sideOf(after, i) === side).map((p) => p.name).join(' & ');
+  const ended = after.status === 'finished' && before.status !== 'finished';
+  after.players.forEach((p, seat) => {
+    if (seat === actorSeat || p.bot) return;
+    if (ended) {
+      const won = sideOf(after, seat) === after.winner;
+      out.push({ seat, title: won ? `You won at ${game}! 🏆` : `${game} game over`, body: `${team(after.winner)} reached ${TRUCO[after.type].target}.` });
+      return;
+    }
+    const was = before.status === 'playing' && isTrucoTurn(before, seat);
+    if (!isTrucoTurn(after, seat) || was) return;
+    const { pending } = trucoView(after, seat);
+    let body = after.trick.length ? 'Play a card.' : 'Your lead.';
+    if (pending) body = `${team(pending.side)} called ${pending.label}. Your answer?`;
+    else if (after.phase === 'eleven') body = 'You have 11. Play this hand for 3, or give up 1?';
+    else if (after.phase === 'flor') body = 'You both have a Flor. Your call?';
+    out.push({ seat, title: `Your turn in ${game}`, body });
   });
   return out;
 }
