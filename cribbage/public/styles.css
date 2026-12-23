@@ -445,6 +445,8 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .switch { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; font-size: 14px; }
 .switch:hover { background: var(--panel-2); }
 .switch input { accent-color: var(--accent); width: 18px; height: 18px; }
+.track-pick { display: grid; gap: 4px; padding: 4px 8px 8px 36px; font-size: 12px; color: var(--muted); }
+.track-pick select { background: rgba(0,0,0,.3); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 8px; color: var(--text); font-size: 13px; max-width: 220px; }
 
 /* ---------- leaderboard ---------- */
 .hero.slim { padding-bottom: 20px; }
@@ -588,6 +590,24 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 :root.four-color .suit-chip.suit-D { color: #1c5fd4; }
 .hand-card.just-drawn { box-shadow: 0 0 0 2px var(--gold), 0 12px 22px -10px rgba(245,176,65,.6); }
 
+.pts-pill {
+  display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: rgba(62,224,161,.1); border: 1px solid rgba(62,224,161,.35); color: var(--text); white-space: nowrap;
+}
+.pts-pill b { font-family: var(--serif); font-size: 16px; color: var(--accent); }
+.pts-pill.quiet { background: transparent; border-color: var(--line); color: var(--muted); font-weight: 500; }
+.me-head .pts-pill { margin-left: 4px; }
+
+/* ---------- game over bar ---------- */
+.over-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(245,176,65,.16), rgba(245,176,65,.06)); border: 1px solid rgba(245,176,65,.4);
+  animation: rise .35s ease both;
+}
+.ob-icon { font-size: 22px; }
+.ob-text { display: grid; gap: 2px; flex: 1; min-width: 140px; }
+.ob-text span { font-size: 13px; color: var(--muted); }
+
 /* ---------- Truco ---------- */
 .tr-row .slot-label { white-space: normal; text-align: center; max-width: 96px; }
 .tr-trick { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; min-height: 118px; }
@@ -663,6 +683,9 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .skunk { color: var(--gold); font-weight: 700; margin: 0; }
 .final { display: grid; gap: 8px; margin-top: 18px; }
 .final div { display: flex; justify-content: space-between; padding: 10px 14px; border-radius: 12px; background: rgba(0,0,0,.2); border-left: 3px solid var(--c); }
+.final-hands .would { font-size: 12.5px; color: var(--muted); }
+.final-hands .would b { color: var(--text); font-family: var(--serif); font-size: 16px; }
+.seat-cards .card.xs-face { margin-right: 3px; }
 .final-count { font-size: 15px; text-align: left; margin: 22px 0 10px; font-family: var(--serif); }
 .over .last { text-align: left; }
 .final b { font-family: var(--serif); font-size: 20px; color: var(--c); }

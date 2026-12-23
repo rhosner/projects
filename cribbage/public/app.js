@@ -4,7 +4,7 @@ import {
 import {
   pushAvailability, ensureSubscription, currentSubscription, registerServiceWorker, isStandalone,
 } from './push-client.js';
-import { sfx, soundPrefs, setSoundPref } from './sound.js';
+import { sfx, soundPrefs, setSoundPref, setMusicTracks, musicTracks } from './sound.js';
 import {
   holdemTableHTML, bindHoldem, tickTimers, holdemLastHandHTML, holdemOverHTML, seatColor, chips as chipsHTML, ordinal,
 } from './holdem-ui.js';
@@ -138,6 +138,17 @@ async function copy(text, label = 'Copied') {
   } catch {
     prompt('Copy this link:', text);
   }
+}
+
+// Background music choices for the 🔊 menu.
+function trackOptions() {
+  const cur = soundPrefs().track;
+  return musicTracks().map((t) => `<option value="${esc(t.url)}" ${cur === t.url ? 'selected' : ''}>${esc(t.title)}</option>`).join('')
+    + `<option value="synth" ${cur === 'synth' || !musicTracks().length ? 'selected' : ''}>Built-in (soft chords)</option>`;
+}
+function refreshTrackPicker() {
+  const sel = document.getElementById('music-track');
+  if (sel) sel.innerHTML = trackOptions();
 }
 
 // ---------------------------------------------------------------------------
@@ -619,6 +630,7 @@ function mountGame(id) {
         <section class="main-col">
           <div id="callouts" aria-live="polite"></div>
           <div id="push-banner"></div>
+          <div id="over-bar"></div>
           <div class="scores" id="scores"></div>
           <div class="board-wrap" id="board"></div>
           <div id="table"><div class="loading"><div class="spinner"></div></div></div>
@@ -866,6 +878,7 @@ function mountGame(id) {
     if (v.you === null && v.status === 'lobby') return renderJoin(v);
     renderTopbar(v);
     renderPushBanner(v);
+    renderOverBar(v);
     const crib = isCribbage(v);
     if (!crib) {
       if (isTruco(v)) renderScores(v);
@@ -988,6 +1001,7 @@ function mountGame(id) {
       <div class="sound-pop">
         <label class="switch"><input type="checkbox" data-pref="sfx" ${p.sfx ? 'checked' : ''}><span>Card sounds</span></label>
         <label class="switch"><input type="checkbox" data-pref="music" ${p.music ? 'checked' : ''}><span>Background music</span></label>
+        <label class="track-pick"><span>Song</span><select id="music-track">${trackOptions()}</select></label>
         <label class="switch"><input type="checkbox" data-display="fourColor" ${displayPrefs().fourColor ? 'checked' : ''}><span>Four-colour suits <small class="muted">♣ green, ♦ blue</small></span></label>
       </div></details>`;
   }
@@ -1023,6 +1037,9 @@ function mountGame(id) {
     }
     const menu = $('#sound-menu');
     menu.ontoggle = () => (G.soundOpen = menu.open);
+    const track = $('#music-track');
+    if (track) track.onchange = () => setSoundPref('track', track.value);
+    menu.addEventListener('toggle', () => menu.open && refreshTrackPicker());
     for (const box of menu.querySelectorAll('input[data-display]')) {
       box.onchange = () => setDisplayPref(box.dataset.display, box.checked);
     }
@@ -1150,9 +1167,7 @@ function mountGame(id) {
       if (v.pegging.clearing) return v.pegging.count === 31 ? '<b>31!</b> Clearing the pile…' : 'Go. Clearing the pile…';
       if (v.players.every((p) => p.cardCount === 0)) return 'That’s every card. Counting the hands…';
       if (v.yourTurn) return `Your play. The count is <b>${v.pegging.count}</b>`;
-      if (v.pegging.turn === v.you) {
-        return v.legal.length === 1 ? `Your only card, ${cardText(v.legal[0])}, plays itself…` : 'You can’t play. Go!';
-      }
+      if (v.pegging.turn === v.you && !v.legal.length) return 'You can’t play. Go!';
       return `Waiting for ${esc(name(v.pegging.turn))} to play`;
     }
     return '';
@@ -1174,7 +1189,10 @@ function mountGame(id) {
       if (v.phase === 'discard') note = p.discarded ? '✓ Ready' : 'Choosing…';
       else if (v.phase === 'pegging') note = p.isTurn ? 'Thinking…' : '';
     }
-    const backs = Array.from({ length: p.cardCount }, () => backHTML('xs')).join('');
+    const revealed = v.finalHands?.hands.find((h) => !h.crib && h.seat === p.seat);
+    const backs = revealed
+      ? sortCards(revealed.cards).map((c) => cardHTML(c, { cls: 'xs-face' })).join('')
+      : Array.from({ length: p.cardCount }, () => backHTML('xs')).join('');
     return `<div class="seat ${p.isTurn ? 'turn' : ''}" data-seat="${p.seat}" style="--c:${color}">
       <div class="seat-head"><span class="avatar" style="--c:${color}">${esc(p.name[0].toUpperCase())}</span>
         <div class="seat-name"><b>${esc(p.name)}${p.bot ? ' <span class="bot-tag">BOT</span>' : ''}</b>${team}</div>
@@ -1243,6 +1261,10 @@ function mountGame(id) {
 
   function meHTML(v) {
     const me = v.players[v.you];
+    if (v.finalHands) {
+      const mine = v.finalHands.hands.find((h) => !h.crib && h.seat === v.you);
+      if (mine) v = { ...v, hand: mine.cards };
+    }
     const canDiscard = v.phase === 'discard' && v.yourTurn;
     const canPlay = v.phase === 'pegging' && v.yourTurn;
     const hand = sortCards(v.hand);
@@ -1274,9 +1296,23 @@ function mountGame(id) {
     }
     const keptNote = v.phase === 'pegging' && v.kept ? `<div class="kept">Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
 
+    // Your hand's points: as you pick crib cards, then before and after the cut.
+    let pts = '';
+    const yp = v.yourPoints;
+    if (yp?.keep && canDiscard) {
+      const k = v.discardCount;
+      pts = G.selected.length === k
+        ? `<span class="pts-pill">Keeping these: <b>${yp.keep[[...G.selected].sort().join(',')]}</b> pts before the cut</span>`
+        : `<span class="pts-pill quiet">Pick ${k === 1 ? 'a card' : `${k} cards`} to throw to see your points</span>`;
+    } else if (yp && !yp.keep) {
+      pts = yp.withStarter != null
+        ? `<span class="pts-pill">Your hand: <b>${yp.withStarter}</b> pts</span>`
+        : `<span class="pts-pill">Your hand: <b>${yp.hand}</b> pts + the cut</span>`;
+    }
+
     return `<div class="me ${v.yourTurn ? 'turn' : ''}" style="--c:${SIDE_COLORS[me.side]}">
       <div class="me-head"><span class="avatar" style="--c:${SIDE_COLORS[me.side]}">${esc(me.name[0].toUpperCase())}</span><b>${esc(me.name)}</b>
-        ${v.dealer === v.you ? '<span class="dealer">D</span>' : ''}${me.saidGo && v.phase === 'pegging' ? goBadge(me) : ''}</div>
+        ${pts}${v.dealer === v.you ? '<span class="dealer">D</span>' : ''}${me.saidGo && v.phase === 'pegging' ? goBadge(me) : ''}</div>
       <div class="hand ${G.dealtKey !== `${v.handNo}` ? 'deal' : ''}">${cards || '<span class="muted">No cards in hand</span>'}</div>
       <div class="actions">${action}</div>
       ${keptNote}
@@ -1379,14 +1415,67 @@ function mountGame(id) {
   }
 
   // --- overlays --------------------------------------------------------------
+  /** Everyone's cards at the end of a cribbage game, including hands the game ended before counting. */
+  function finalHandsHTML(v, endedInShow) {
+    const fh = v.finalHands;
+    if (!fh) return '';
+    const hands = fh.hands.filter((h) => !(endedInShow && h.counted)); // counted ones are in the walk-through above
+    if (!hands.length) return '';
+    const who = (h) => {
+      const p = v.players[h.seat];
+      if (h.crib) return `${h.seat === v.you ? 'Your' : `${esc(p.name)}’s`} crib`;
+      return h.seat === v.you ? 'Your hand' : esc(p.name);
+    };
+    return `<h3 class="final-count">${endedInShow ? 'Not counted: the game ended first' : 'Everyone’s hands'}</h3>
+      <div class="last final-hands">
+        <div class="last-head"><span>Starter</span>${cardHTML(fh.starter, { cls: 'xs-face' })}</div>
+        ${hands.map((h) => `<div class="show" style="--c:${SIDE_COLORS[v.players[h.seat].side]}">
+          <div class="show-head"><b>${who(h)}</b><span class="would">would have counted <b>${h.points}</b></span></div>
+          <div class="show-cards">${sortCards(h.cards).map((c) => cardHTML(c, { cls: 'xs-face' })).join('')}<span class="plus">+</span>${cardHTML(fh.starter, { cls: 'xs-face dim' })}</div>
+        </div>`).join('')}
+      </div>`;
+  }
+
+  async function rematch() {
+    try {
+      const { id: next } = await api(`/games/${id}/rematch`, { method: 'POST', gameId: id });
+      local.remember(next, local.token(id));
+      go(`/g/${next}`);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  // After the game-over screen is closed, this bar keeps the result and the way to a rematch on the table.
+  function renderOverBar(v) {
+    const el = $('#over-bar');
+    if (v.status !== 'finished') {
+      el.innerHTML = '';
+      return;
+    }
+    const youWon = v.you !== null && (hasSides(v) ? v.players[v.you].side === v.winner : v.winner === v.you);
+    const who = hasSides(v) ? `${esc(sideLabel(v, v.winner))} won` : `${esc(v.players[v.winner].name)} won`;
+    el.innerHTML = `<div class="over-bar">
+      <span class="ob-icon">🏆</span>
+      <div class="ob-text"><b>${youWon ? 'You won!' : who}</b><span>Game over${v.nextGameId ? ' · a rematch is ready' : ''}</span></div>
+      <button class="btn ghost" id="bar-results">Show results</button>
+      ${v.you !== null ? `<button class="btn primary" id="bar-rematch">${v.nextGameId ? 'Go to rematch' : 'Rematch'}</button>` : ''}
+    </div>`;
+    $('#bar-results').onclick = () => {
+      $('#overlay').dataset.state = '';
+      renderOverlay(v);
+    };
+    if ($('#bar-rematch')) $('#bar-rematch').onclick = rematch;
+  }
+
   function renderHoldemOverlay(v, ov) {
     if (v.status !== 'finished') {
-      if (ov.dataset.state?.startsWith('over-')) ov.innerHTML = '';
+      if (ov.dataset.state?.startsWith('over')) ov.innerHTML = '';
       if (ov.dataset.state !== 'ios-help') ov.dataset.state = '';
       return;
     }
-    if (ov.dataset.state === `over-${v.version}`) return;
-    ov.dataset.state = `over-${v.version}`;
+    if (ov.dataset.state === 'over' || ov.dataset.state === 'over-closed') return;
+    ov.dataset.state = 'over';
     const truco = isTruco(v);
     const won = truco ? v.you !== null && v.players[v.you].side === v.winner : v.you === v.winner;
     ov.innerHTML = `<div class="modal-bg"><div class="modal panel over">
@@ -1397,19 +1486,11 @@ function mountGame(id) {
       <div class="modal-actions">
         ${v.you !== null ? `<button class="btn primary big" id="rematch">${v.nextGameId ? 'Go to rematch' : 'Rematch'}</button>` : ''}
         <button class="btn ghost" id="close-ov">View table</button></div></div></div>`;
-    $('#close-ov').onclick = () => (ov.innerHTML = '');
-    const r = $('#rematch');
-    if (r) {
-      r.onclick = async () => {
-        try {
-          const { id: next } = await api(`/games/${id}/rematch`, { method: 'POST', gameId: id });
-          local.remember(next, local.token(id));
-          go(`/g/${next}`);
-        } catch (err) {
-          toast(err.message);
-        }
-      };
-    }
+    $('#close-ov').onclick = () => {
+      ov.innerHTML = '';
+      ov.dataset.state = 'over-closed';
+    };
+    if ($('#rematch')) $('#rematch').onclick = rematch;
   }
 
   function renderOverlay(v) {
@@ -1421,8 +1502,8 @@ function mountGame(id) {
       const losers = v.scores.map((s, i) => [s, i]).filter(([, i]) => i !== v.winner);
       const worst = Math.min(...losers.map(([s]) => s));
       const skunk = worst < 61 ? 'Double skunk!' : worst < 91 ? 'Skunk!' : '';
-      if (ov.dataset.state === `over-${v.version}`) return;
-      ov.dataset.state = `over-${v.version}`;
+      if (ov.dataset.state === 'over' || ov.dataset.state === 'over-closed') return;
+      ov.dataset.state = 'over';
       // Pegging out while hands are being counted ends the game mid-count; show that count.
       const endedInShow = v.lastHand && v.lastHand.handNo === v.handNo;
       ov.innerHTML = `<div class="modal-bg"><div class="modal panel over">
@@ -1431,6 +1512,7 @@ function mountGame(id) {
         ${skunk ? `<p class="skunk">${skunk}</p>` : ''}
         <div class="final">${v.scores.map((s, i) => `<div style="--c:${SIDE_COLORS[i]}"><span>${esc(sideLabel(v, i))}</span><b>${s}</b></div>`).join('')}</div>
         ${endedInShow ? `<h3 class="final-count">How the last hand was counted</h3>${lastHandHTML(v, true)}` : ''}
+        ${finalHandsHTML(v, endedInShow)}
         <div class="modal-actions">
           ${v.you !== null ? `<button class="btn primary big" id="rematch">${v.nextGameId ? 'Go to rematch' : 'Rematch'}</button>` : ''}
           <button class="btn ghost" id="close-ov">View table</button></div></div></div>`;
@@ -1438,19 +1520,9 @@ function mountGame(id) {
       $('#close-ov').onclick = () => {
         finalCount?.stop();
         ov.innerHTML = '';
+        ov.dataset.state = 'over-closed';
       };
-      const r = $('#rematch');
-      if (r) {
-        r.onclick = async () => {
-          try {
-            const { id: next } = await api(`/games/${id}/rematch`, { method: 'POST', gameId: id });
-            local.remember(next, local.token(id));
-            go(`/g/${next}`);
-          } catch (err) {
-            toast(err.message);
-          }
-        };
-      }
+      if ($('#rematch')) $('#rematch').onclick = rematch;
       return;
     }
     if (v.lastHand && v.lastHand.handNo > seen && v.status === 'playing') {
@@ -1511,4 +1583,9 @@ function mountGame(id) {
 }
 
 if (!LOCAL) registerServiceWorker();
+// Uploaded songs for background music (public/music). The demo build lists them in window.CRIB_MUSIC.
+(LOCAL ? Promise.resolve({ tracks: window.CRIB_MUSIC || [] }) : api('/music'))
+  .then((d) => setMusicTracks(d.tracks || []))
+  .catch(() => setMusicTracks([]))
+  .finally(refreshTrackPicker); // the menu may have been drawn before the list arrived
 route();

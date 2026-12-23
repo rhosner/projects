@@ -142,7 +142,7 @@ function meHTML(v, G) {
       <button class="btn primary big" id="tr-play" ${picked ? '' : 'disabled'}>${picked ? `Play ${cardText(picked)}` : 'Tap a card to play'}</button>
       ${picked && v.actions.includes('facedown') ? '<button class="btn ghost" id="tr-down">Play it face down (can’t win)</button>' : ''}</div>` : '';
   const envido = v.envidoValue !== null && v.tricks.length === 0 && v.status === 'playing'
-    ? `<span class="pill tr-envido">Your Envido: ${v.envidoValue}</span>` : '';
+    ? `<span class="pts-pill">Your Envido: <b>${v.envidoValue}</b></span>` : '';
   return `<div class="me ${v.yourTurn ? 'turn' : ''}" style="--c:${SIDE_COLORS[me.side]}">
     <div class="me-head"><span class="avatar">${esc(me.name[0].toUpperCase())}</span><b>${esc(me.name)}</b>${envido}
       ${v.dealer === v.you ? '<span class="dealer" title="Dealer">D</span>' : ''}</div>
