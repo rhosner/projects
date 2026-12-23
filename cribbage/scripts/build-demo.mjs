@@ -29,6 +29,8 @@ const copies = {
   'truco.js': 'src/truco.js',
   'truco-bot.js': 'src/truco-bot.js',
   'truco-ui.js': 'public/truco-ui.js',
+  'tutorial.js': 'public/tutorial.js',
+  'tutorials.js': 'public/tutorials.js',
   'local-backend.js': 'demo/local-backend.js',
 };
 for (const [to, from] of Object.entries(copies)) copyFileSync(join(root, from), join(out, to));

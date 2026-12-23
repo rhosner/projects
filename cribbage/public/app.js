@@ -10,6 +10,7 @@ import {
 } from './holdem-ui.js';
 import { thirtyOneTableHTML, bindThirtyOne, thirtyOneLastHTML, thirtyOneOverHTML } from './thirtyone-ui.js';
 import { isTruco, trucoTableHTML, bindTruco, trucoLastHTML, trucoOverHTML } from './truco-ui.js';
+import { openTutorial, closeTutorial } from './tutorial.js';
 
 const GAME_NAMES = { cribbage: 'Cribbage', holdem: 'Texas Hold’em', thirtyone: 'Thirty-One', 'truco-ar': 'Truco Argentino', 'truco-br': 'Truco Paulista' };
 const isCribbage = (v) => (v.type ?? 'cribbage') === 'cribbage';
@@ -26,9 +27,9 @@ const KEY = 'cribbage.v1';
 const local = {
   read() {
     try {
-      return { name: '', games: {}, seenHands: {}, push: {}, pushDismissed: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+      return { name: '', games: {}, seenHands: {}, push: {}, pushDismissed: {}, tutorialSeen: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
     } catch {
-      return { name: '', games: {}, seenHands: {}, push: {}, pushDismissed: {} };
+      return { name: '', games: {}, seenHands: {}, push: {}, pushDismissed: {}, tutorialSeen: {} };
     }
   },
   write(fn) {
@@ -131,6 +132,13 @@ function toast(msg, kind = 'error') {
   }, 3200);
 }
 
+/** The optional tutorial. Once opened (or turned down), the table stops offering it for that game. */
+const tutorialDone = (type) => local.write((d) => (d.tutorialSeen[type] = true));
+function howToPlay(type, opts) {
+  tutorialDone(type);
+  openTutorial(type, GAME_NAMES[type], opts);
+}
+
 async function copy(text, label = 'Copied') {
   try {
     await navigator.clipboard.writeText(text);
@@ -160,6 +168,7 @@ const currentPath = () => (LOCAL ? memPath : location.pathname);
 function route() {
   teardown();
   teardown = () => {};
+  closeTutorial();
   document.title = 'Card Night';
   if (currentPath() === '/leaders') return renderLeaders();
   if (LOCAL) {
@@ -307,6 +316,7 @@ function renderHome() {
             <button type="button" role="radio" data-game="truco-ar" aria-checked="${game === 'truco-ar'}"><span class="gp-icon">30</span><b>Truco Argentino</b><small>2 or 2 v 2 · play anytime</small></button>
             <button type="button" role="radio" data-game="truco-br" aria-checked="${game === 'truco-br'}"><span class="gp-icon">12</span><b>Truco Paulista</b><small>2 or 2 v 2 · play anytime</small></button>
           </div>
+          <button type="button" class="how-to" id="how-to">How to play <b>${GAME_NAMES[game]}</b></button>
           <label class="field"><span>Your name</span>
             <input name="name" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam" value="${esc(data.name)}" required></label>
           <div id="opts-cribbage" class="game-opts" ${game === 'cribbage' ? '' : 'hidden'}>
@@ -384,8 +394,10 @@ function renderHome() {
       game = b.dataset.game;
       app.querySelectorAll('.game-pick [data-game]').forEach((x) => x.setAttribute('aria-checked', x === b));
       for (const k of Object.keys(GAME_NAMES)) $(`#opts-${k}`).hidden = game !== k;
+      $('#how-to b').textContent = GAME_NAMES[game];
     };
   }
+  $('#how-to').onclick = () => howToPlay(game);
   $('#he-stack').onchange = () => ($('#he-stack-custom-wrap').hidden = $('#he-stack').value !== 'custom');
   $('#he-blinds').onchange = () => ($('#he-bb-custom-wrap').hidden = $('#he-blinds').value !== 'custom');
 
@@ -634,6 +646,7 @@ function mountGame(id) {
       <main class="layout">
         <section class="main-col">
           <div id="callouts" aria-live="polite"></div>
+          <div id="tutorial-offer"></div>
           <div id="push-banner"></div>
           <div id="over-bar"></div>
           <div class="scores" id="scores"></div>
@@ -840,12 +853,37 @@ function mountGame(id) {
     };
   }
 
+  // First time at a game you haven't played here: offer the tutorial, never force it.
+  const offerTutorial = (v) => v.you !== null && v.status !== 'finished' && !local.read().tutorialSeen[v.type ?? 'cribbage'];
+  const openHelp = (v) => howToPlay(v.type ?? 'cribbage', { live: v.type === 'holdem' && v.status === 'playing' && v.you !== null });
+  function renderTutorialOffer(v) {
+    const el = $('#tutorial-offer');
+    if (!offerTutorial(v)) {
+      el.innerHTML = '';
+      return;
+    }
+    if (el.innerHTML) return;
+    el.innerHTML = `<div class="push-banner">
+      <span class="pb-icon">💡</span>
+      <div class="pb-text"><b>New to ${gameName(v)}?</b><span>See how it works in a minute. It’s always under ? at the top.</span></div>
+      <button class="btn primary" id="tut-yes">Show me</button>
+      <button class="icon-btn" id="tut-no" title="No thanks" aria-label="No thanks">✕</button></div>`;
+    $('#tut-yes').onclick = () => {
+      openHelp(G.view);
+      render();
+    };
+    $('#tut-no').onclick = () => {
+      tutorialDone(v.type ?? 'cribbage');
+      render();
+    };
+  }
+
   function renderPushBanner(v) {
     const el = $('#push-banner');
     if (LOCAL) return;
     const d = local.read();
     const avail = pushAvailability();
-    const show = v.you !== null && v.status !== 'finished' && !pushOn() && d.push[id] !== 'off' && !d.pushDismissed[id]
+    const show = v.you !== null && v.status !== 'finished' && !offerTutorial(v) && !pushOn() && d.push[id] !== 'off' && !d.pushDismissed[id]
       && (avail === 'ready' || avail === 'ios-install')
       && !(avail === 'ready' && Notification.permission === 'denied');
     if (!show) {
@@ -890,6 +928,7 @@ function mountGame(id) {
     if (!v) return;
     if (v.you === null && v.status === 'lobby') return renderJoin(v);
     renderTopbar(v);
+    renderTutorialOffer(v);
     renderPushBanner(v);
     renderOverBar(v);
     const crib = isCribbage(v);
@@ -1031,11 +1070,16 @@ function mountGame(id) {
       <div class="top-meta">${meta}</div>
       <div class="top-actions">
         ${v.you !== null ? `<button class="icon-btn chat-btn" id="chat-jump" title="Chat">💬${G.unread ? `<span class="unread">${G.unread}</span>` : ''}</button>` : ''}
+        <button class="icon-btn" id="help" title="How to play" aria-label="How to play">?</button>
         ${soundMenuHTML()}
         ${showBell ? `<button class="icon-btn ${notifOn ? 'bell-on' : ''}" id="notif" title="${notifOn ? 'Notifications on (tap to turn off)' : 'Turn on notifications'}" aria-pressed="${notifOn}">${notifOn ? '🔔' : '🔕'}</button>` : ''}
         ${LOCAL ? '<span class="pill">Demo · runs in your browser</span>' : '<button class="btn ghost" id="invite">Invite</button>'}
         ${v.you !== null && !LOCAL ? `<button class="btn ghost" id="device" title="Open this game as you on another device">Other device</button>` : ''}
       </div>`;
+    $('#help').onclick = () => {
+      openHelp(G.view);
+      render();
+    };
     if ($('#invite')) $('#invite').onclick = () => copy(`${location.origin}/g/${id}`, 'Invite link copied');
     const dev = $('#device');
     if (dev) {
@@ -1123,7 +1167,9 @@ function mountGame(id) {
         ${full ? '<p>This game is full.</p>' : `
         <label class="field"><span>Your name</span><input name="name" maxlength="20" required autocomplete="nickname" value="${esc(local.read().name)}" placeholder="e.g. Alex"></label>
         <button class="btn primary big" type="submit">Take a seat</button>`}
+        <button type="button" class="how-to" id="how-to">New to it? See how to play</button>
       </form>`;
+    $('#how-to').onclick = () => openHelp(v);
     const f = $('#join');
     f.onsubmit = async (e) => {
       e.preventDefault();

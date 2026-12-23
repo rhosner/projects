@@ -134,7 +134,8 @@ function geometry(rows) {
 }
 
 export function boardRowsFor(el) {
-  return el.clientWidth && el.clientWidth < 640 ? 4 : 2;
+  // An empty board is hidden and measures 0, so the first draw goes by the window instead.
+  return (el.clientWidth || window.innerWidth) < 640 ? 4 : 2;
 }
 
 export function mountBoard(el, sides, rows = 2) {

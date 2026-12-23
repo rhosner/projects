@@ -26,6 +26,8 @@ Two versions, each for 2 players or 2 v 2, following the rules on [pagat.com](ht
 
 **Chat:** every game has a Chat tab (and a 💬 button in the top bar) for the players at the table, with one-tap reactions (👍 😂 😮 🔥 GG). Only seated players can read or post; people watching through the link can't. New messages show as a pop-up and an unread count, and send a push notification at most once per person per game every 2 minutes. Messages are up to 300 characters, 5 per 10 seconds; the last 200 per game are kept, and a rematch starts a fresh chat.
 
+**How to play:** every game has an optional, step-by-step tutorial with example cards. Open it from the home page, the invite page or the **?** at the top of a table. The first time you sit down at a game, the table offers it once; ✕ turns it down for good. The text and examples are in `public/tutorials.js`, and the tests check every example against the rules engines.
+
 ## Texas Hold'em
 
 No-limit tournament for 2–9 players. Everyone starts with the same stack; blinds double every few hands; the last player with chips wins.
@@ -137,7 +139,7 @@ src/bot.js      bot discard and pegging choices (shared with the demo)
 src/push.js     Web Push: VAPID keys, subscriptions, who gets notified
 public/sw.js    service worker that shows notifications
 demo/           in-browser backend + build script for the serverless demo
-public/         vanilla JS frontend, no build step
+public/         vanilla JS frontend, no build step (tutorials.js = the "How to play" text)
 test/           node:test suites
 ```
 

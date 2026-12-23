@@ -286,7 +286,7 @@ test('Truco over HTTP: both versions play to the end through /act, with their ow
 });
 
 test('pages and assets are served (on Windows too), and nothing outside public/', async () => {
-  for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
+  for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js', '/tutorial.js', '/tutorials.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
   for (const path of ['/..%2fpackage.json', '/..%5cpackage.json', '/%2e%2e%5csrc%5cserver.js']) assert.equal((await fetch(BASE + path)).status, 404, path);
 });
 
