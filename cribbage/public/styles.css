@@ -495,7 +495,7 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .field select:focus, .field input[type=number]:focus { border-color: var(--accent); }
 .game-opts .hint { display: block; margin-bottom: 16px; }
 .lobby-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.lb-tabs { max-width: 420px; margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.lb-tabs { max-width: 640px; flex-wrap: wrap; margin-top: 18px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
 
 /* ---------- Hold'em ---------- */
 .chips { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; }
@@ -587,6 +587,36 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 :root.four-color .suit-chip.suit-C { color: #138a46; }
 :root.four-color .suit-chip.suit-D { color: #1c5fd4; }
 .hand-card.just-drawn { box-shadow: 0 0 0 2px var(--gold), 0 12px 22px -10px rgba(245,176,65,.6); }
+
+/* ---------- Truco ---------- */
+.tr-row .slot-label { white-space: normal; text-align: center; max-width: 96px; }
+.tr-trick { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: center; min-height: 118px; }
+.tr-played { display: grid; justify-items: center; gap: 8px; }
+.tr-played > span { font-size: 12px; font-weight: 600; color: var(--c); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-played.enter { animation: deal-in .4s cubic-bezier(.2, 1.2, .5, 1) both; }
+.tr-track { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tr-track li { display: grid; gap: 4px; align-content: start; min-height: 46px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.2); border-top: 2px solid var(--c); font-size: 12px; }
+.tr-track li:not(.done) b { color: rgba(233,242,238,.5); font-weight: 500; }
+.tr-track li > span { display: flex; flex-wrap: wrap; gap: 3px; }
+.tr-seat-cards .card.sm { margin-right: 4px; }
+.tr-bets { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.tr-btn { display: grid; gap: 1px; justify-items: center; min-width: 112px; }
+.tr-btn small { font-weight: 500; font-size: 11.5px; opacity: .75; }
+.tr-help { padding: 14px 18px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+.tr-help summary { cursor: pointer; font-weight: 600; }
+.tr-help ul, .tr-lines { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.tr-help li { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.tr-help li b { color: var(--text); }
+.tr-help p { margin: 10px 0 0; }
+.tr-help .minis, .tr-lines .minis { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.tr-lines { font-size: 12.5px; }
+.tr-lines li { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; }
+.mini.tr-down { background: #1b8f6a; color: #fff; }
+@media (max-width: 760px) {
+  .tr-row .tr-trick { grid-column: 1 / -1; grid-row: 1; gap: 8px; }
+  .tr-played .card.md { --w: 54px; }
+  .tr-btn { flex: 1 1 40%; }
+}
 
 /* ---------- push ---------- */
 .push-banner {

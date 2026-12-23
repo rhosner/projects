@@ -1,6 +1,6 @@
 # Card Night
 
-Card games for friends: **cribbage** and **Thirty-One** you can play on your own time, and **Texas Hold'em** for playing live. Pick the game when you create one; invites, notifications, sound and the leaderboard work the same for all three.
+Card games for friends: **cribbage**, **Truco** (Argentine and Paulista) and **Thirty-One** you can play on your own time, and **Texas Hold'em** for playing live. Pick the game when you create one; invites, notifications, sound and the leaderboard work the same for all of them.
 
 ## Thirty-One
 
@@ -12,6 +12,15 @@ Card games for friends: **cribbage** and **Thirty-One** you can play on your own
 - **Tokens:** 6 each by default (3 or 9 when creating a game). At 0 you're on your honor; lose again and you're out. Last player in wins.
 - **Cases the rules leave open, as implemented:** ties for lowest all lose (a tied knocker loses 2); each token lost counts as a loss (a knocker with 1 token losing 2 goes straight out); you can't throw back the card you just took from the discard pile; an empty deck is rebuilt from the discard pile; the deal passes left each round; if everyone left would go out in the same round, nobody does and play continues.
 - **Bot** takes the discard when it clearly helps, keeps its best three, and knocks at 27+ (25+ once a round drags on).
+
+## Truco
+
+Two versions, each for 2 players or 2 v 2, following the rules on [pagat.com](https://www.pagat.com/put/truco.html). Win two of three tricks and raise the stakes by bluffing. Card rankings are under the table in every game.
+
+- **Truco Argentino** (first to 30): Truco, Retruco and Vale cuatro (2, 3, 4 points), plus Envido, Real envido and Falta envido. **Flor** is optional, off by default. Played with the app's deck: ♠ swords, ♣ batons, ♥ cups, ♦ coins, and J, Q, K for 10, 11, 12.
+- **Truco Paulista** (first to 12): a turned card sets the manilhas each hand; stakes go 1, 3, 6, 9, 12. At 11 a side looks at its cards, then plays for 3 or gives up 1; at 11–11 everyone plays blind.
+- **Choices made for online play:** you can bet on your own turn or when answering a bet, not at any moment. Either partner can answer, and the first answer counts. A Flor is announced for you at the start of the hand, since declaring it is compulsory. Truco simply isn't offered when a side is on 11, instead of losing you the game. There are no secret signals between partners.
+- **Bot** estimates its chance of winning by simulation and bets on that, with an occasional bluff. It never sees cards its seat couldn't.
 
 ## Texas Hold'em
 

@@ -8,10 +8,9 @@
 // - 3- and 4-player games: the winner beats everyone; losers don't record a
 //   result against each other.
 // - Games against people and games against bots are counted separately.
-import { sideOf as cribbageSide } from './engine.js';
+import { gameFor, typeOf } from './games.js';
 
-// Only cribbage has teams; in every other game each seat plays alone.
-const sideOf = (g, seat) => (g.type && g.type !== 'cribbage' ? seat : cribbageSide(g, seat));
+const sideOf = (g, seat) => gameFor(g).sideOf(g, seat);
 
 export function computeStats(games) {
   const players = new Map();
@@ -56,7 +55,7 @@ export function computeStats(games) {
         }
         if (won) {
           rec.wins++;
-          if (g.scores && g.scores[sideOf(g, j)] < 91) skunked.add(sideOf(g, j)); // cribbage only
+          if (typeOf(g) === 'cribbage' && g.scores[sideOf(g, j)] < 91) skunked.add(sideOf(g, j));
         } else if (sideOf(g, j) === g.winner) {
           rec.losses++;
         }
