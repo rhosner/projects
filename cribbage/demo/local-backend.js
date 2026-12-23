@@ -72,6 +72,23 @@ const view = (g, seat) => JSON.parse(JSON.stringify(gameFor(g).view(g, seat)));
 
 function handle(path, method, body, token, playerKey) {
   let m;
+  const [route, query = ''] = path.split('?');
+  if ((m = route.match(/^\/games\/([a-z0-9]+)\/chat$/))) {
+    const g = load(m[1]);
+    const seat = seatFor(g, token);
+    if (seat === null) fail(403, "You're not a player in this game");
+    g.chat ??= [];
+    if (method === 'GET') {
+      const after = Number(new URLSearchParams(query).get('after')) || 0;
+      return { messages: g.chat.filter((x) => x.id > after) };
+    }
+    const text = String(body?.text ?? '').trim().slice(0, 300);
+    if (!text) fail(400, 'Type a message first');
+    const msg = { id: (g.chat.at(-1)?.id ?? 0) + 1, seat, name: g.players[seat].name, text, t: Date.now() };
+    g.chat = [...g.chat, msg].slice(-200);
+    persist();
+    return msg;
+  }
   // Everything stays in this browser, so the key itself can serve as the player id.
   const playerId = playerKey || null;
   if (method === 'GET' && path.startsWith('/stats')) {

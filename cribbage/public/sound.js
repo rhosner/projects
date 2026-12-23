@@ -194,6 +194,13 @@ export const sfx = {
       tone(2400 + Math.random() * 600, t + dt, { type: 'triangle', peak: 0.03, decay: 0.03 });
     }
   },
+  /** A soft pop for a new chat message. */
+  pop() {
+    if (!ready()) return;
+    const t = ctx.currentTime;
+    const o = tone(660, t, { peak: 0.08, decay: 0.12 });
+    o.frequency.exponentialRampToValueAtTime(990, t + 0.08);
+  },
   /** Gentle two-note ping when it becomes your turn. */
   turn() {
     if (!ready()) return;

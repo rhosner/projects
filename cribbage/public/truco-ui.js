@@ -1,5 +1,5 @@
 // Truco table: rendering and controls for both versions ('truco-ar', 'truco-br').
-import { SIDE_COLORS, esc, cardHTML, backHTML, miniCard, cardText } from './ui.js';
+import { SIDE_COLORS, esc, cardHTML, backHTML, miniCard, cardText, isDoubleTap } from './ui.js';
 
 export const isTruco = (v) => v.type === 'truco-ar' || v.type === 'truco-br';
 const isBR = (v) => v.type === 'truco-br';
@@ -175,15 +175,15 @@ export function bindTruco(v, G, act, rerender) {
   for (const b of root.querySelectorAll('[data-tr]')) b.onclick = () => move(b.dataset.tr);
   for (const el of root.querySelectorAll('.hand-card.interactive')) {
     const c = el.dataset.card;
-    el.onclick = () => {
+    const toggle = () => {
       G.selected = G.selected[0] === c ? [] : [c];
       rerender();
     };
-    el.ondblclick = () => move('play', c);
+    el.onclick = () => (isDoubleTap(G, c) ? move('play', c) : toggle()); // double-tap plays at once
     el.onkeydown = (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault();
-      el.onclick();
+      toggle();
     };
   }
   const play = root.querySelector('#tr-play');
