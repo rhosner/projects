@@ -12,12 +12,12 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "test": "node --test",
     "demo": "node scripts/build-demo.mjs",
-    "cards": "python3 scripts/extract-cards.py node_modules/svg-cards/svg-cards.svg public/cards"
+    "cards": "python3 scripts/extract-cards.py node_modules/cardsJS/cards public/cards"
   },
   "dependencies": {
     "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "svg-cards": "^4.0.2"
+    "cardsJS": "1.1.1"
   }
 }

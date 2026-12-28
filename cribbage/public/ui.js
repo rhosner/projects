@@ -60,7 +60,7 @@ export const sortCards = (cards) =>
   [...cards].sort((a, b) => RANK_ORDER.indexOf(a[0]) - RANK_ORDER.indexOf(b[0]) || 'SHDC'.indexOf(a[1]) - 'SHDC'.indexOf(b[1]));
 
 
-// Printed card faces (public/cards, from SVG-cards, LGPL). The demo build points this elsewhere.
+// Printed card faces (public/cards, Chris Aguilar's Vectorized Playing Cards, LGPL-3.0). The demo build points this elsewhere.
 const CARD_BASE = globalThis.CRIB_CARDS ?? '/cards/';
 export const faceURL = (c) => `${CARD_BASE}${display.fourColor && (c[1] === 'C' || c[1] === 'D') ? '4c/' : ''}${c}.svg`;
 

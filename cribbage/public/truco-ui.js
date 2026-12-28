@@ -77,7 +77,7 @@ function trickCards(v, G) {
     const key = `${v.handNo}:${number}:${c.seat}`;
     const fresh = !G.trSeen.has(key);
     G.trSeen.add(key);
-    return `<div class="tr-played ${fresh ? 'enter' : ''}" style="--c:${SIDE_COLORS[p.side]}">
+    return `<div class="tr-played ${fresh ? 'enter' : ''}" data-from="${c.seat}" data-key="${c.card ?? ''}" style="--c:${SIDE_COLORS[p.side]}">
       ${c.faceDown ? backHTML('md') : cardHTML(c.card, { cls: 'md' })}<span>${p.seat === v.you ? 'You' : esc(p.name)}</span></div>`;
   }).join('');
 }

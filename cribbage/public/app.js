@@ -959,7 +959,7 @@ function mountGame(id) {
       renderScores(v);
       renderBoard(v);
     }
-    const before = crib ? snapshotTable() : null;
+    const before = snapshotTable();
     const table = v.status === 'lobby' ? lobbyHTML(v)
       : v.type === 'holdem' ? holdemTableHTML(v, G)
       : v.type === 'thirtyone' ? thirtyOneTableHTML(v, G)
@@ -968,6 +968,7 @@ function mountGame(id) {
       : tableHTML(v);
     $('#table').innerHTML = table;
     $('#table').classList.toggle('on-felt', v.status !== 'lobby'); // the whole play area is one card table
+    animatePlays(before, G.animView, v);
     if (crib) animateTable(before, G.animView, v);
     G.animView = v;
     renderSide(v);
@@ -990,9 +991,105 @@ function mountGame(id) {
     const hand = new Map();
     for (const el of document.querySelectorAll('.me .hand-card')) hand.set(el.dataset.card, rectOf(el));
     const seats = new Map();
-    for (const el of document.querySelectorAll('.seat[data-seat]')) seats.set(Number(el.dataset.seat), rectOf(el.querySelector('.seat-cards .card') || el.querySelector('.seat-cards')));
+    for (const el of document.querySelectorAll('.seat[data-seat]')) {
+      const cards = el.querySelectorAll('.card');
+      seats.set(Number(el.dataset.seat), rectOf(cards[cards.length - 1] || el.querySelector('.seat-cards') || el));
+    }
     const pile = [...document.querySelectorAll('.pile .pile-card')].map((el) => ({ html: el.outerHTML, rect: rectOf(el) }));
-    return { hand, seats, pile };
+    const played = [...document.querySelectorAll('#table [data-from]:not(.pile-card)')].map((el) => ({ html: el.outerHTML, rect: rectOf(el), key: el.dataset.key }));
+    const deck = rectOf(document.querySelector('#table .deck .card'));
+    const discard = rectOf(document.querySelector('#table .t1-discard .card'));
+    return { hand, seats, pile, played, deck, discard };
+  }
+
+  /** A card thrown onto the table: it lifts off the hand (or the player's seat),
+   *  travels in a slight arc, turns face up if it came from an opponent, and settles. */
+  function throwCard(el, from, { faceUp = true, delay = 0, duration = 560 } = {}) {
+    if (!from) return;
+    const to = el.getBoundingClientRect();
+    if (!to.width) return;
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const s0 = Math.min(1.25, Math.max(0.3, from.width / to.width));
+    const tilt = (Math.random() * 2 - 1) * 9;
+    const lift = Math.min(60, 18 + Math.hypot(dx, dy) * 0.12);
+    const turn = faceUp ? '' : ' rotateY(90deg)';
+    el.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${s0}) rotate(${tilt * 0.4}deg)${turn}`, opacity: faceUp ? 1 : 0.2, offset: 0 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - lift}px) scale(${Math.max(1.08, (s0 + 1.12) / 2)}) rotate(${tilt}deg)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(0, -3px) scale(1.02) rotate(${tilt * -0.12}deg)`, offset: 0.86 },
+      { transform: 'none', opacity: 1, offset: 1 },
+    ], { duration, delay, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' });
+    el.classList.add('thrown');
+    setTimeout(() => el.classList.remove('thrown'), duration + delay);
+  }
+
+  /** Fly a copy of a card (from a snapshot) between two places, then drop it. */
+  function ghostFly(html, from, to, { duration = 520, delay = 0, shrink = 0.45 } = {}) {
+    if (!from || !to) return;
+    const box = document.createElement('div');
+    box.className = 'sweep-layer';
+    box.innerHTML = html;
+    const card = box.firstElementChild;
+    card.classList.remove('enter', 'thrown');
+    Object.assign(card.style, { position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, margin: 0 });
+    document.body.append(box);
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    card.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 24}px) scale(${(1 + shrink) / 2}) rotate(6deg)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${shrink}) rotate(10deg)`, opacity: 0 },
+    ], { duration, delay, easing: 'cubic-bezier(.4, .1, .3, 1)', fill: 'both' }).onfinish = () => box.remove();
+  }
+
+  /** Every game: cards that just landed on the table come from whoever played them. */
+  function animatePlays(snap, prev, v) {
+    if (!prev || calm() || v.status === 'lobby' || prev.id !== v.id) return;
+    const fresh = [...document.querySelectorAll('#table [data-from].enter')];
+    fresh.forEach((el, i) => {
+      const seat = Number(el.dataset.from);
+      const card = el.dataset.key || el.querySelector('.card')?.dataset.card;
+      const mine = seat === v.you && snap.hand.get(card);
+      el.classList.remove('enter');
+      el.classList.add('flown');
+      throwCard(el, mine || snap.seats.get(seat), { faceUp: !!mine, delay: i * 90 });
+    });
+
+    // Wizard: a won trick is gathered up and slides to the winner.
+    if (v.type === 'wizard' && snap.played.length && !document.querySelector('#table .tr-played')) {
+      const winner = (v.lastTrick ?? prev.lastTrick)?.winner;
+      const to = rectOf(document.querySelector(`.seat[data-seat="${winner}"]`)) || rectOf(document.querySelector('.me'));
+      snap.played.forEach((p, i) => ghostFly(p.html, p.rect, to, { delay: i * 50 }));
+    }
+
+    if (v.type === 'thirtyone' && prev.type === 'thirtyone' && prev.handNo === v.handNo) animateThirtyOne(snap, prev, v);
+  }
+
+  /** Thirty-One: discards fly to the pile; draws come off the deck or the pile. */
+  function animateThirtyOne(snap, prev, v) {
+    const actor = prev.turn;
+    if (actor === null || actor === undefined) return;
+    const pileEl = document.querySelector('#table .t1-discard .card:not(.placeholder)');
+    const seatRect = (i) => snap.seats.get(i) || rectOf(document.querySelector(`.seat[data-seat="${i}"]`));
+    // A discard: the turn passed after a draw, and a new card sits on the pile.
+    if (prev.phase === 'drawn' && v.discardTop && v.discardTop !== prev.discardTop && pileEl) {
+      pileEl.classList.remove('flip-in');
+      const mine = actor === v.you && snap.hand.get(v.discardTop);
+      throwCard(pileEl, mine || seatRect(actor), { faceUp: !!mine });
+    }
+    // A draw: your new card comes from where you took it; an opponent's goes to their seat face down.
+    if (prev.phase === 'turn' && v.phase === 'drawn' && v.turn === actor) {
+      const fromRect = v.stockCount < prev.stockCount ? snap.deck : snap.discard;
+      if (actor === v.you) {
+        const added = v.hand.find((c) => !prev.hand.includes(c));
+        const el = added && document.querySelector(`.me .hand-card[data-card="${added}"]`);
+        if (el) { el.classList.remove('just-drawn'); throwCard(el, fromRect, { faceUp: v.stockCount >= prev.stockCount, duration: 520 }); }
+      } else {
+        const ghost = v.stockCount < prev.stockCount ? backHTML('md') : cardHTML(prev.discardTop, { cls: 'md' });
+        ghostFly(ghost, fromRect, seatRect(actor), { shrink: 0.5 });
+      }
+    }
   }
 
   /** Glide `el` from the rectangle `from` to where it now sits. */
@@ -1023,17 +1120,6 @@ function mountGame(id) {
       return;
     }
     if (!sameHand) return;
-
-    // A played card glides from the hand it came from to the pile.
-    const before = prev.pegging?.history.length ?? 0;
-    const played = v.pegging?.history.slice(before) ?? [];
-    for (const h of played) {
-      const el = [...document.querySelectorAll('.pile .pile-card')].find((x) => x.querySelector(`.card[data-card="${h.card}"]`));
-      if (!el) continue;
-      el.classList.remove('enter');
-      el.classList.add('flown');
-      flyFrom(el, h.seat === v.you ? snap.hand.get(h.card) : snap.seats.get(h.seat), { fade: h.seat === v.you ? 1 : 0.3 });
-    }
 
     // A pile cleared after a 31 or a go fades off instead of vanishing.
     if (prev.pegging?.pile.length && v.pegging && v.pegging.pile.length < prev.pegging.pile.length && snap.pile.length) {
@@ -1313,7 +1399,7 @@ function mountGame(id) {
       const prior = hist.slice(0, start);
       pile = hist.slice(start).map((h, i) => {
         const isNew = !G.lastAnimatedPile.includes(h.card);
-        return `<div class="pile-card ${isNew ? 'enter' : ''}" style="--i:${i};--c:${SIDE_COLORS[v.players[h.seat].side]}">
+        return `<div class="pile-card ${isNew ? 'enter' : ''}" data-from="${h.seat}" data-key="${h.card}" style="--i:${i};--c:${SIDE_COLORS[v.players[h.seat].side]}">
           ${cardHTML(h.card)}${h.points ? `<span class="pts">+${h.points}</span>` : ''}</div>`;
       }).join('');
       G.lastAnimatedPile = hist.map((h) => h.card);

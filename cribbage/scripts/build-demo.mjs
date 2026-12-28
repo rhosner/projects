@@ -42,7 +42,7 @@ for (const [to, from] of Object.entries(copies)) copyFileSync(join(root, from), 
 for (const dir of ['cards', 'cards/4c', 'textures']) {
   mkdirSync(join(out, dir), { recursive: true });
   for (const f of readdirSync(join(root, 'public', dir))) {
-    if (/\.(svg|png)$|^LICENSE$|^README\.md$/.test(f)) copyFileSync(join(root, 'public', dir, f), join(out, dir, f));
+    if (/\.(svg|png)$|^COPYING.*\.txt$|^README\.md$/.test(f)) copyFileSync(join(root, 'public', dir, f), join(out, dir, f));
   }
 }
 

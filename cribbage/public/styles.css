@@ -690,6 +690,10 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .tr-played { display: grid; justify-items: center; gap: 8px; }
 .tr-played > span { font-size: 12px; font-weight: 600; color: var(--c); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-played.enter { animation: deal-in .4s cubic-bezier(.2, 1.2, .5, 1) both; }
+/* In flight a card throws a softer, wider shadow, as if lifted off the cloth. */
+.thrown { z-index: 5; }
+.tr-played.thrown, .pile-card.thrown { position: relative; }
+.thrown .card, .card.thrown, .sweep-layer .card { box-shadow: 0 2px 3px rgba(0,0,0,.3), 0 18px 30px -8px rgba(0,0,0,.55); }
 .tr-track { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .tr-track li { display: grid; gap: 4px; align-content: start; min-height: 46px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.2); border-top: 2px solid var(--c); font-size: 12px; }
 .tr-track li:not(.done) b { color: rgba(233,242,238,.5); font-weight: 500; }
