@@ -25,6 +25,8 @@ import {
 import { thirtyOneNextAutomatic } from './thirtyone-bot.js';
 import { createTruco, addTrucoPlayer, trucoAct, trucoView, isTrucoTurn } from './truco.js';
 import { trucoNextAutomatic } from './truco-bot.js';
+import { createWizard, addWizardPlayer, startWizard, wizardAct, wizardView, wizardIsTurn } from './wizard.js';
+import { wizardNextAutomatic } from './wizard-bot.js';
 
 // Both versions of Truco share one engine; the type picks the rules.
 const truco = (type, name) => ({
@@ -95,6 +97,20 @@ export const GAMES = {
   },
   'truco-ar': truco('truco-ar', 'Truco Argentino'),
   'truco-br': truco('truco-br', 'Truco Paulista'),
+  wizard: {
+    name: 'Wizard',
+    minPlayers: 3,
+    maxPlayers: 6,
+    canStartEarly: true,
+    create: ({ id, numPlayers, settings }) => createWizard({ id, maxPlayers: numPlayers, settings }),
+    addPlayer: addWizardPlayer,
+    start: startWizard,
+    act: wizardAct,
+    nextAutomatic: wizardNextAutomatic,
+    view: wizardView,
+    isTurn: wizardIsTurn,
+    sideOf: (state, seat) => seat,
+  },
 };
 
 export const typeOf = (state) => state.type ?? 'cribbage';

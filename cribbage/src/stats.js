@@ -34,7 +34,10 @@ export function computeStats(games) {
       if (seat.bot || !seat.playerId) return;
       const me = player(seat.playerId, seat.name, at);
       const mySide = sideOf(g, i);
-      const won = mySide === g.winner;
+      // A shared win (tied for first, in games that allow it) counts for everyone tied.
+      const winnerSides = g.winners?.length ? g.winners.map((w) => sideOf(g, w)) : [g.winner];
+      const isWinner = (side) => winnerSides.includes(side);
+      const won = isWinner(mySide);
       const others = g.players.map((o, j) => ({ o, j })).filter(({ j }) => sideOf(g, j) !== mySide);
       const vsPeople = others.some(({ o }) => !o.bot);
 
@@ -53,10 +56,12 @@ export function computeStats(games) {
           rec.lastPlayed = at;
           rec.name = o.name;
         }
-        if (won) {
+        if (won && isWinner(sideOf(g, j))) {
+          // tied for first: no result between the two
+        } else if (won) {
           rec.wins++;
           if (typeOf(g) === 'cribbage' && g.scores[sideOf(g, j)] < 91) skunked.add(sideOf(g, j));
-        } else if (sideOf(g, j) === g.winner) {
+        } else if (isWinner(sideOf(g, j))) {
           rec.losses++;
         }
       }

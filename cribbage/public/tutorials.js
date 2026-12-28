@@ -193,4 +193,37 @@ const trucoBr = [
   },
 ];
 
-export const TUTORIALS = { cribbage, holdem, thirtyone, 'truco-ar': trucoAr, 'truco-br': trucoBr };
+const wizard = [
+  {
+    title: 'The goal',
+    body: `<p>Each round, say exactly how many tricks you’ll take, then take exactly that many. Most points after the last round wins.</p>
+      <p>The deck is a normal 52 cards (aces high) plus <b>4 Wizards</b> and <b>4 Jesters</b>. Round 1 deals 1 card each, round 2 deals 2, and so on.</p>`,
+  },
+  {
+    title: 'Trump',
+    body: `<p>After the deal, the next card is turned up and its suit is <b>trump</b> for the round. A Jester means no trump. A Wizard means the dealer picks.</p>
+      <p>The last round uses every card, so there’s no trump.</p>`,
+  },
+  {
+    title: 'Bidding',
+    body: `<p>Starting left of the dealer, everyone bids how many tricks they’ll take, from 0 up to the number of cards in hand. Everyone sees every bid.</p>
+      <p>If your table uses <b>“bids can’t add up”</b>, the last bidder can’t make the total equal the number of tricks, so someone has to miss.</p>`,
+  },
+  {
+    title: 'Playing a trick',
+    body: `<p>Follow the suit that was led if you can. You may always play a Wizard or a Jester instead. If a Wizard is led, anyone can play anything.</p>
+      <p>The <b>first Wizard</b> wins. Otherwise the highest trump wins, otherwise the highest card of the suit led. Jesters lose, unless every card is a Jester.</p>`,
+    rows: [
+      { cards: ['KH', '4S', 'AH'], note: 'Spades are trump: the 4♠ wins', check: { kind: 'wizard', trump: 'S', winner: 1 } },
+      { cards: ['AD', 'Z1', 'Z2'], note: 'The first Wizard wins', check: { kind: 'wizard', trump: 'D', winner: 1 } },
+      { cards: ['N1', '7C', 'KC'], note: 'A Jester led: the 7♣ sets the suit, and the K♣ wins', check: { kind: 'wizard', trump: 'H', winner: 2 } },
+    ],
+  },
+  {
+    title: 'Scoring',
+    body: `<p>Take exactly what you bid: <b>20 points plus 10 per trick</b>. Bidding 0 and taking none scores 20.</p>
+      <p>Miss, and you lose <b>10 points for every trick</b> you were off, too many or too few. The score sheet is under <b>Scores</b> next to the activity log.</p>`,
+  },
+];
+
+export const TUTORIALS = { cribbage, holdem, thirtyone, 'truco-ar': trucoAr, 'truco-br': trucoBr, wizard };

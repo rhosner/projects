@@ -35,7 +35,20 @@ export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export const rankLabel = (c) => (c[0] === 'T' ? '10' : c[0]);
-export const cardText = (c) => `${rankLabel(c)}${SYM[c[1]]}`;
+// Wizard's extra cards: Wizards are 'Z1'-'Z4', Jesters 'N1'-'N4'.
+const SPECIAL = { Z: { name: 'Wizard', idx: 'W', cls: 'wizard' }, N: { name: 'Jester', idx: 'Je', cls: 'jester' } };
+export const cardText = (c) => SPECIAL[c[0]]?.name ?? `${rankLabel(c)}${SYM[c[1]]}`;
+const SPECIAL_ART = {
+  // A pointed hat with a star, and a three-pointed jester's cap with bells.
+  Z: '<path d="M50 6 80 78H20Z"/><path d="M12 80h76v9H12z"/><path class="star" d="m50 34 4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z"/>',
+  N: '<path d="M14 72c4-24 14-40 26-46-4 14-2 28 10 40 12-12 14-26 10-40 12 6 22 22 26 46Z"/><path d="M14 74h72v10H14z"/><circle cx="40" cy="24" r="6"/><circle cx="60" cy="24" r="6"/><circle cx="10" cy="68" r="6"/><circle cx="90" cy="68" r="6"/>',
+};
+function specialCardHTML(c, { cls, attrs, inner }) {
+  const sp = SPECIAL[c[0]];
+  const art = `<svg class="sp-art" viewBox="0 0 100 100" aria-hidden="true">${SPECIAL_ART[c[0]]}</svg>`;
+  return `<div class="card special ${sp.cls} ${cls}" data-card="${c}" ${attrs} aria-label="${sp.name}">
+    <span class="idx tl"><b>${sp.idx}</b></span><span class="sp-center">${art}<small>${sp.name}</small></span><span class="idx br"><b>${sp.idx}</b></span>${inner}</div>`;
+}
 export const isRed = (c) => c[1] === 'H' || c[1] === 'D';
 export const cardValue = (c) => Math.min(RANK_ORDER.indexOf(c[0]) + 1, 10);
 export const sortCards = (cards) =>
@@ -55,6 +68,7 @@ const PIPS = {
 };
 
 export function cardHTML(c, { cls = '', attrs = '', inner = '' } = {}) {
+  if (SPECIAL[c[0]]) return specialCardHTML(c, { cls, attrs, inner });
   const r = rankLabel(c);
   const s = suitSVG(c[1]);
   const n = RANK_ORDER.indexOf(c[0]) + 1;
@@ -89,8 +103,9 @@ export function isDoubleTap(G, key) {
 
 export const backHTML = (cls = '', attrs = '') => `<div class="card back ${cls}" ${attrs} aria-hidden="true"><span></span></div>`;
 
-export const miniCard = (c, attrs = '') =>
-  `<span class="mini ${isRed(c) ? 'red' : ''} suit-${c[1]}" ${attrs} aria-label="${esc(cardText(c))}">${rankLabel(c)}${suitSVG(c[1])}</span>`;
+export const miniCard = (c, attrs = '') => SPECIAL[c[0]]
+  ? `<span class="mini special ${SPECIAL[c[0]].cls}" ${attrs} aria-label="${SPECIAL[c[0]].name}">${SPECIAL[c[0]].idx}</span>`
+  : `<span class="mini ${isRed(c) ? 'red' : ''} suit-${c[1]}" ${attrs} aria-label="${esc(cardText(c))}">${rankLabel(c)}${suitSVG(c[1])}</span>`;
 
 export function miniCards(cards) {
   return cards.map((c) => miniCard(c)).join('');

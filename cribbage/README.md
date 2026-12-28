@@ -1,6 +1,6 @@
 # Card Night
 
-Card games for friends: **cribbage**, **Truco** (Argentine and Paulista) and **Thirty-One** you can play on your own time, and **Texas Hold'em** for playing live. Pick the game when you create one; invites, notifications, sound and the leaderboard work the same for all of them.
+Card games for friends: **cribbage**, **Wizard**, **Truco** (Argentine and Paulista) and **Thirty-One** you can play on your own time, and **Texas Hold'em** for playing live. Pick the game when you create one; invites, notifications, sound and the leaderboard work the same for all of them.
 
 ## Thirty-One
 
@@ -13,7 +13,18 @@ Card games for friends: **cribbage**, **Truco** (Argentine and Paulista) and **T
 - **Cases the rules leave open, as implemented:** ties for lowest all lose (a tied knocker loses 2); each token lost counts as a loss (a knocker with 1 token losing 2 goes straight out); you can't throw back the card you just took from the discard pile; an empty deck is rebuilt from the discard pile; the deal passes left each round; if everyone left would go out in the same round, nobody does and play continues.
 - **Bot** takes the discard when it clearly helps, keeps its best three, and knocks at 27+ (25+ once a round drags on).
 
-**Your hand's value** shows next to your name in every game (only your own): cribbage points as you pick crib cards ("Keeping these: 8 pts before the cut") and then with the starter; Hold'em's current hand ("Pocket Kings", "Two pair, Jacks and Fours"); Thirty-One's hand value, and "Best keep" while holding four cards; your Envido in Truco Argentino.
+**Your hand's value** shows next to your name in every game (only your own): cribbage points as you pick crib cards ("Keeping these: 8 pts before the cut") and then with the starter; Hold'em's current hand ("Pocket Kings", "Two pair, Jacks and Fours"); Thirty-One's hand value, and "Best keep" while holding four cards; your Envido in Truco Argentino; your bid and tricks won in Wizard.
+
+## Wizard
+
+3–6 players, the classic 60-card rules: a standard deck (aces high) plus 4 Wizards and 4 Jesters. Bid exactly how many tricks you'll take each round.
+
+- **Rounds:** 60 ÷ players (20, 15, 12 or 10). Round 1 deals 1 card each, round 2 deals 2, and so on; the deal passes left. The host can start once 3 are seated.
+- **Trump:** the next card is turned up. A Jester means no trump; a Wizard lets the dealer pick a suit. The last round uses every card, so it has no trump.
+- **Bids** go round from the dealer's left, 0 up to the cards in hand, and everyone sees them. **"Bids can't add up"** is optional when creating a game (off by default): the dealer, bidding last, can't make the total equal the number of tricks, so someone has to miss. The blocked number is struck out on their bid buttons.
+- **Play:** follow the suit led if you can; a Wizard or Jester can always be played. The first Wizard wins, then the highest trump, then the highest card of the suit led; Jesters lose unless every card is a Jester. If a Wizard is led anyone can play anything; if a Jester is led, the first suit card sets the suit. Cards you can't play are dimmed, and hovering a card shows whether it would take the trick so far.
+- **Score:** exact bid = 20 + 10 per trick; a miss loses 10 per trick off. The **Scores** tab beside the activity log is the full score sheet. Highest total after the last round wins; a tie for first is a shared win, and the leaderboard credits everyone tied without a result between them.
+- **Bot** estimates its tricks from Wizards, high trumps and off-suit aces and kings, then plays to hit its bid: winning cheaply while it needs tricks, ducking once it has enough. It's a casual opponent; it misses big late rounds more often than a good player would.
 
 ## Truco
 

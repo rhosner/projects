@@ -253,6 +253,46 @@ test('Thirty-One over HTTP: draw, discard, knock; game finishes; own leaderboard
   assert.equal(me.botWins + me.botLosses, 1, 'a game against bots');
 });
 
+test('Wizard over HTTP: bids rule, host starts with 3, plays to the end, own leaderboard', async () => {
+  const key = 'wz-player-key';
+  const created = await call('/api/games', { method: 'POST', key, body: { type: 'wizard', name: 'Wren', numPlayers: 5, settings: { noEvenBids: true } } });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const { id, token } = created.data;
+  await call(`/api/games/${id}/bots`, { method: 'POST', token, body: { count: 1 } });
+  assert.equal((await call(`/api/games/${id}/start`, { method: 'POST', token })).status, 400, 'needs 3 players');
+  await call(`/api/games/${id}/bots`, { method: 'POST', token, body: { count: 1 } });
+  const v0 = (await call(`/api/games/${id}/start`, { method: 'POST', token })).data;
+  assert.deepEqual([v0.type, v0.numPlayers, v0.totalRounds, v0.settings.noEvenBids], ['wizard', 3, 20, true]);
+  let v;
+  let refused = 0;
+  for (let guard = 0; guard < 20000; guard++) {
+    v = (await call(`/api/games/${id}`, { token, key })).data;
+    if (v.status === 'finished') break;
+    if (!v.yourTurn) {
+      await new Promise((r) => setTimeout(r, 2));
+      continue;
+    }
+    let action;
+    if (v.phase === 'trump') action = { type: 'trump', suit: 'H' };
+    else if (v.phase === 'bid') {
+      if (v.forbiddenBid !== null) {
+        const r = await call(`/api/games/${id}/act`, { method: 'POST', token, body: { action: { type: 'bid', bid: v.forbiddenBid } } });
+        assert.equal(r.status, 400);
+        refused += 1;
+      }
+      action = { type: 'bid', bid: v.forbiddenBid === 0 ? 1 : 0 };
+    } else action = { type: 'play', card: v.legal[0] };
+    const r = await call(`/api/games/${id}/act`, { method: 'POST', token, body: { action } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+  }
+  assert.equal(v.status, 'finished');
+  assert.equal(v.history.length, 20);
+  const stats = (await call('/api/stats?game=wizard', { key })).data;
+  const me = stats.players.find((p) => p.id === stats.you);
+  assert.ok(me, 'has a Wizard record');
+  assert.equal(me.botWins + me.botLosses, 1);
+});
+
 test('Truco over HTTP: both versions play to the end through /act, with their own leaderboards', async () => {
   for (const [type, target] of [['truco-ar', 30], ['truco-br', 12]]) {
     const key = `${type}-player-key`;
@@ -286,7 +326,7 @@ test('Truco over HTTP: both versions play to the end through /act, with their ow
 });
 
 test('pages and assets are served (on Windows too), and nothing outside public/', async () => {
-  for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js', '/tutorial.js', '/tutorials.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
+  for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js', '/wizard-ui.js', '/tutorial.js', '/tutorials.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
   for (const path of ['/..%2fpackage.json', '/..%5cpackage.json', '/%2e%2e%5csrc%5cserver.js']) assert.equal((await fetch(BASE + path)).status, 404, path);
 });
 
