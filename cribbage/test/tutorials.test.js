@@ -6,6 +6,7 @@ import { scoreHand, scorePegging, valueOf, newDeck } from '../src/engine.js';
 import { handValue } from '../src/thirtyone.js';
 import { score5, compareScores, HAND_NAMES } from '../src/poker-hands.js';
 import { strength, envidoOf, florValue, hasFlor, TRUCO } from '../src/truco.js';
+import { wizardDeck, trickWinner } from '../src/wizard.js';
 
 const rowsOf = (type) => TUTORIALS[type].flatMap((s) => s.rows ?? []);
 const total = (r) => (typeof r === 'number' ? r : r.total ?? r.points ?? (r.items ?? r).reduce((t, i) => t + i.points, 0));
@@ -14,8 +15,8 @@ test('every game in the app has a tutorial, with real cards and no repeats in an
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const games = [...app.matchAll(/data-game="([a-z-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(Object.keys(TUTORIALS).sort(), games.sort());
-  const deck = new Set(newDeck());
   for (const type of games) {
+    const deck = new Set(type === 'wizard' ? wizardDeck() : newDeck());
     assert.ok(TUTORIALS[type].length >= 3, type);
     for (const s of TUTORIALS[type]) assert.ok(s.title && s.body, type);
     for (const { cards } of rowsOf(type)) {
@@ -45,6 +46,12 @@ test('every scoring example matches the rules engine, and the number shown is th
     }
   }
   assert.ok(checked >= 12);
+});
+
+test('Wizard trick examples name the card that really wins', () => {
+  const rows = rowsOf('wizard').filter((r) => r.check?.kind === 'wizard');
+  assert.ok(rows.length >= 3);
+  for (const { cards, check } of rows) assert.equal(trickWinner(cards, check.trump), check.winner, cards.join(' '));
 });
 
 test('Truco examples run strictly from strongest to weakest', () => {

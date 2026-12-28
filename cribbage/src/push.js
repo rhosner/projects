@@ -5,6 +5,7 @@ import { holdemIsTurn, options as holdemOptions } from './holdem.js';
 import { thirtyOneIsTurn } from './thirtyone.js';
 import { TRUCO, isTruco, isTrucoTurn, trucoView } from './truco.js';
 import { gameFor } from './games.js';
+import { wizardIsTurn, SUIT_NAMES } from './wizard.js';
 
 /**
  * Decide who should hear about a state change.
@@ -15,6 +16,7 @@ export function turnNotifications(before, after, actorSeat) {
   if (after.type === 'holdem') return holdemNotifications(before, after, actorSeat);
   if (after.type === 'thirtyone') return thirtyOneNotifications(before, after, actorSeat);
   if (isTruco(after)) return trucoNotifications(before, after, actorSeat);
+  if (after.type === 'wizard') return wizardNotifications(before, after, actorSeat);
   const out = [];
   const names = after.players.map((p) => p.name);
   const others = (seat) => names.filter((_, i) => i !== seat).join(', ');
@@ -98,6 +100,36 @@ function trucoNotifications(before, after, actorSeat) {
     else if (after.phase === 'eleven') body = 'You have 11. Play this hand for 3, or give up 1?';
     else if (after.phase === 'flor') body = 'You both have a Flor. Your call?';
     out.push({ seat, title: `Your turn in ${game}`, body });
+  });
+  return out;
+}
+
+function wizardNotifications(before, after, actorSeat) {
+  const out = [];
+  if (after.status === 'finished' && before.status !== 'finished') {
+    const names = after.winners.map((s) => after.players[s].name).join(' & ');
+    after.players.forEach((p, seat) => {
+      if (seat === actorSeat || p.bot) return;
+      const won = after.winners.includes(seat);
+      out.push({ seat, title: won ? 'You won at Wizard! 🏆' : 'Wizard game over', body: `${names} ${after.winners.length > 1 ? 'share the win' : 'wins'} with ${after.scores[after.winner]} points.` });
+    });
+    return out;
+  }
+  after.players.forEach((p, seat) => {
+    if (seat === actorSeat || p.bot) return;
+    const was = before.status === 'playing' && wizardIsTurn(before, seat);
+    if (!wizardIsTurn(after, seat) || was) return;
+    const trump = after.trump ? `Trump: ${SUIT_NAMES[after.trump]}.` : 'No trump.';
+    let title = 'Your turn in Wizard';
+    let body;
+    if (after.phase === 'trump') body = 'A Wizard was turned up. You pick trump.';
+    else if (after.phase === 'bid') {
+      title = `Round ${after.round}: your bid`;
+      body = `${trump} How many tricks will you take?`;
+    } else {
+      body = after.trick.length ? `Play a card. ${trump}` : `Your lead. You have ${after.won[seat]} of ${after.bids[seat]} tricks.`;
+    }
+    out.push({ seat, title, body });
   });
   return out;
 }
