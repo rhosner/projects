@@ -70,3 +70,12 @@ test("Hold'em hand list is complete, correctly named and strongest first", () =>
   for (let i = 1; i < scores.length; i++) assert.ok(compareScores(scores[i - 1], scores[i]) > 0, rows[i].note);
   scores.forEach((s, i) => assert.equal(HAND_NAMES[s[0]].toLowerCase(), rows[i].note.toLowerCase()));
 });
+
+test('every card has a printed face, and clubs and diamonds a four-colour one', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const c of newDeck()) {
+    assert.ok(existsSync(new URL(`../public/cards/${c}.svg`, import.meta.url)), c);
+    if (c[1] === 'C' || c[1] === 'D') assert.ok(existsSync(new URL(`../public/cards/4c/${c}.svg`, import.meta.url)), `4c/${c}`);
+  }
+  assert.ok(existsSync(new URL('../public/cards/back.svg', import.meta.url)));
+});

@@ -95,7 +95,7 @@ function trickHTML(v, G) {
     const key = `${v.handNo}:${v.trickNo}:${t.seat}:${t.card}`;
     const fresh = !G.wzSeen.has(key);
     G.wzSeen.add(key);
-    return `<div class="tr-played ${fresh ? 'enter' : ''} ${t.seat === winner ? 'wz-leading' : ''}" style="--c:${seatColor(t.seat)}">
+    return `<div class="tr-played ${fresh ? 'enter' : ''} ${t.seat === winner ? 'wz-leading' : ''}" data-from="${t.seat}" data-key="${t.card}" style="--c:${seatColor(t.seat)}">
       ${cardHTML(t.card, { cls: 'md' })}<span>${nameOf(v, t.seat)}</span></div>`;
   }).join('');
 }
