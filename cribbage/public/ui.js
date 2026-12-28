@@ -29,6 +29,11 @@ export function setDisplayPref(key, on) {
     localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
   } catch { /* fine */ }
   document.documentElement.classList.toggle('four-color', display.fourColor);
+  // Swap the printed faces already on screen (clubs and diamonds change).
+  for (const el of document.querySelectorAll('.card.real[data-card]')) {
+    const img = el.querySelector('.face-art');
+    if (img) img.src = faceURL(el.dataset.card);
+  }
 }
 
 export const esc = (s) =>
@@ -54,38 +59,28 @@ export const cardValue = (c) => Math.min(RANK_ORDER.indexOf(c[0]) + 1, 10);
 export const sortCards = (cards) =>
   [...cards].sort((a, b) => RANK_ORDER.indexOf(a[0]) - RANK_ORDER.indexOf(b[0]) || 'SHDC'.indexOf(a[1]) - 'SHDC'.indexOf(b[1]));
 
-// Pip positions on a 3-column x 7-row grid: [col, row]
-const PIPS = {
-  2: [[2, 1], [2, 7]],
-  3: [[2, 1], [2, 4], [2, 7]],
-  4: [[1, 1], [3, 1], [1, 7], [3, 7]],
-  5: [[1, 1], [3, 1], [2, 4], [1, 7], [3, 7]],
-  6: [[1, 1], [3, 1], [1, 4], [3, 4], [1, 7], [3, 7]],
-  7: [[1, 1], [3, 1], [2, 2.5], [1, 4], [3, 4], [1, 7], [3, 7]],
-  8: [[1, 1], [3, 1], [2, 2.5], [1, 4], [3, 4], [2, 5.5], [1, 7], [3, 7]],
-  9: [[1, 1], [3, 1], [1, 3], [3, 3], [2, 4], [1, 5], [3, 5], [1, 7], [3, 7]],
-  10: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3], [1, 5], [3, 5], [2, 6], [1, 7], [3, 7]],
-};
+
+// Printed card faces (public/cards, from SVG-cards, LGPL). The demo build points this elsewhere.
+const CARD_BASE = globalThis.CRIB_CARDS ?? '/cards/';
+export const faceURL = (c) => `${CARD_BASE}${display.fourColor && (c[1] === 'C' || c[1] === 'D') ? '4c/' : ''}${c}.svg`;
+
+/** Fetch every face in the background, so cards never pop in blank mid-game. */
+export function preloadFaces() {
+  const go = () => {
+    for (const s of 'SHDC') for (const r of RANK_ORDER) new Image().src = faceURL(r + s);
+    new Image().src = `${CARD_BASE}back.svg`;
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1500);
+}
 
 export function cardHTML(c, { cls = '', attrs = '', inner = '' } = {}) {
   if (SPECIAL[c[0]]) return specialCardHTML(c, { cls, attrs, inner });
   const r = rankLabel(c);
   const s = suitSVG(c[1]);
-  const n = RANK_ORDER.indexOf(c[0]) + 1;
-  let center;
-  if (n === 1) center = `<span class="ace">${s}</span>`;
-  else if (n > 10) center = `<span class="face"><span class="face-r">${r}</span><span class="face-s">${s}</span></span>`;
-  else {
-    center = `<span class="pips">${PIPS[n]
-      .map(([col, row]) => {
-        const left = [22, 50, 78][col - 1];
-        const top = 12 + ((row - 1) / 6) * 76;
-        return `<i style="left:${left}%;top:${top}%"${row > 4 ? ' class="flip"' : ''}>${s}</i>`;
-      })
-      .join('')}</span>`;
-  }
-  return `<div class="card ${isRed(c) ? 'red' : 'black'} suit-${c[1]} ${cls}" data-card="${c}" ${attrs} aria-label="${esc(cardText(c))}">
-    <span class="idx tl"><b>${r}</b><span>${s}</span></span>${center}<span class="idx br"><b>${r}</b><span>${s}</span></span>${inner}</div>`;
+  // The corner index is drawn as well: tiny cards (xs-face) show only that.
+  return `<div class="card real ${isRed(c) ? 'red' : 'black'} suit-${c[1]} ${cls}" data-card="${c}" ${attrs} aria-label="${esc(cardText(c))}">
+    <img class="face-art" src="${faceURL(c)}" alt="" draggable="false"><span class="idx tl"><b>${r}</b><span>${s}</span></span>${inner}</div>`;
 }
 
 /**
@@ -188,10 +183,15 @@ export function mountBoard(el, sides, rows = 2) {
     svg += `<text class="mark" x="${g.holeXY(m, 0)[0]}" y="${TOP - 5}">${m}</text>`;
   }
   for (let lane = 0; lane < sides; lane++) {
-    svg += `<g class="peg back" data-lane="${lane}" data-p="back" style="--c:${SIDE_COLORS[lane]}"><circle r="4.6"/></g>`;
-    svg += `<g class="peg front" data-lane="${lane}" data-p="front" style="--c:${SIDE_COLORS[lane]}"><circle class="glow" r="9"/><circle r="5.2"/></g>`;
+    svg += `<g class="peg back" data-lane="${lane}" data-p="back" style="--c:${SIDE_COLORS[lane]}"><circle class="body" r="4.4"/><circle class="shine" r="4.4"/></g>`;
+    svg += `<g class="peg front" data-lane="${lane}" data-p="front" style="--c:${SIDE_COLORS[lane]}"><circle class="glow" r="9"/><circle class="body" r="5.2"/><circle class="shine" r="5.2"/></g>`;
   }
-  el.innerHTML = `<svg viewBox="0 0 ${g.width} ${h}" class="board-svg" role="img" aria-label="Cribbage board">${svg}</svg>
+  // Drilled holes darken toward the bottom; peg heads are rounded and catch the lamp.
+  const defs = `<defs>
+    <radialGradient id="hole-shade" cx="50%" cy="38%" r="60%"><stop offset="0" stop-color="#050201"/><stop offset=".7" stop-color="#140904"/><stop offset="1" stop-color="#3a2210"/></radialGradient>
+    <radialGradient id="peg-shine" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="#fff" stop-opacity=".18"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>
+  </defs>`;
+  el.innerHTML = `<svg viewBox="0 0 ${g.width} ${h}" class="board-svg" role="img" aria-label="Cribbage board">${defs}${svg}</svg>
     <div class="board-legend"><span><i class="sk"></i>Skunk line: finish below 91</span><span><i class="sk dbl"></i>Double skunk: below 61</span></div>`;
   el._holeXY = g.holeXY;
 }

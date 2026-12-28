@@ -1,5 +1,5 @@
 import {
-  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor,
+  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor, preloadFaces,
 } from './ui.js';
 import {
   pushAvailability, ensureSubscription, currentSubscription, registerServiceWorker, isStandalone,
@@ -967,6 +967,7 @@ function mountGame(id) {
       : v.type === 'wizard' ? wizardTableHTML(v, G)
       : tableHTML(v);
     $('#table').innerHTML = table;
+    $('#table').classList.toggle('on-felt', v.status !== 'lobby'); // the whole play area is one card table
     if (crib) animateTable(before, G.animView, v);
     G.animView = v;
     renderSide(v);
@@ -1180,6 +1181,7 @@ function mountGame(id) {
     G.boardSides = 0;
     $('#side').innerHTML = '';
     $('#side').classList.add('hidden');
+    $('#table').classList.remove('on-felt');
     $('#table').innerHTML = `
       <form class="panel join" id="join">
         <div class="join-cards">${cardHTML('JH', { cls: 'tilt-l' })}${cardHTML('5S')}${cardHTML('5D', { cls: 'tilt-r' })}</div>
@@ -1795,3 +1797,5 @@ if (!LOCAL) registerServiceWorker();
   .catch(() => setMusicTracks([]))
   .finally(refreshTrackPicker); // the menu may have been drawn before the list arrived
 route();
+
+preloadFaces();

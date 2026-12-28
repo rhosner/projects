@@ -38,6 +38,14 @@ const copies = {
 };
 for (const [to, from] of Object.entries(copies)) copyFileSync(join(root, from), join(out, to));
 
+// Card faces and table textures.
+for (const dir of ['cards', 'cards/4c', 'textures']) {
+  mkdirSync(join(out, dir), { recursive: true });
+  for (const f of readdirSync(join(root, 'public', dir))) {
+    if (/\.(svg|png)$|^LICENSE$|^README\.md$/.test(f)) copyFileSync(join(root, 'public', dir, f), join(out, dir, f));
+  }
+}
+
 // Background music: copy public/music/* and list the tracks for the page.
 const musicDir = join(root, 'public/music');
 const songs = existsSync(musicDir) ? readdirSync(musicDir).filter((f) => /\.(mp3|m4a|ogg)$/i.test(f)).sort() : [];
@@ -62,6 +70,7 @@ ${css}
   import { transport } from './local-backend.js';
   window.CRIB_TRANSPORT = transport;
   window.CRIB_MUSIC = ${JSON.stringify(music)};
+  window.CRIB_CARDS = 'cards/';
   await import('./app.js');
 </script>
 `);

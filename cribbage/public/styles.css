@@ -28,9 +28,9 @@ body {
   font-family: var(--font);
   color: var(--text);
   background:
-    radial-gradient(1200px 600px at 15% -10%, rgba(62, 224, 161, 0.10), transparent 60%),
-    radial-gradient(900px 500px at 110% 10%, rgba(43, 182, 214, 0.10), transparent 60%),
-    var(--bg);
+    radial-gradient(1100px 700px at 50% -12%, rgba(255, 210, 150, 0.11), transparent 65%),
+    radial-gradient(1400px 900px at 50% 40%, rgba(30, 90, 62, 0.16), transparent 70%),
+    #060908;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
@@ -168,18 +168,19 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .board-wrap {
   border-radius: var(--radius); padding: 10px 12px 4px;
   background:
-    linear-gradient(180deg, rgba(255,255,255,.04), transparent),
-    repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 2px, transparent 2px 7px),
-    linear-gradient(135deg, #3a2516, #24160c);
-  border: 1px solid rgba(255, 200, 140, .14);
-  box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.08);
+    linear-gradient(180deg, rgba(255, 225, 180, .18), rgba(255, 225, 180, 0) 40%, rgba(0, 0, 0, .25)),
+    linear-gradient(rgba(214, 150, 88, .30), rgba(214, 150, 88, .30)),
+    url(textures/wood.png);
+  background-size: auto, auto, 768px 128px;
+  border: 1px solid rgba(0, 0, 0, .6);
+  box-shadow: 0 18px 40px -16px rgba(0,0,0,.85), 0 2px 4px rgba(0,0,0,.5), inset 0 1px 0 rgba(255, 230, 195, .3), inset 0 -2px 4px rgba(0,0,0,.35);
 }
 .board-wrap:empty { display: none; }
 .board-svg { width: 100%; height: auto; display: block; overflow: visible; }
-.board-svg .lane { fill: rgba(0,0,0,.22); stroke: color-mix(in srgb, var(--c) 30%, transparent); stroke-width: 1; }
-.board-svg .hole { fill: #120a05; stroke: rgba(255,220,180,.10); stroke-width: .8; }
-.board-svg .hole.fifth { stroke: rgba(255,220,180,.22); }
-.board-svg .hole.finish { fill: #120a05; stroke: var(--c); stroke-width: 1.2; }
+.board-svg .lane { fill: rgba(20, 8, 2, .18); stroke: color-mix(in srgb, var(--c) 45%, rgba(0,0,0,.4)); stroke-width: 1.1; }
+.board-svg .hole { fill: url(#hole-shade); stroke: rgba(255, 225, 185, .16); stroke-width: .6; }
+.board-svg .hole.fifth { stroke: rgba(255, 225, 185, .34); }
+.board-svg .hole.finish { stroke: var(--c); stroke-width: 1.2; }
 .board-svg .mark { fill: rgba(255,220,180,.35); font-size: 9px; font-family: var(--font); font-weight: 600; text-anchor: middle; }
 .board-svg .skunk { stroke: var(--skunk); stroke-width: 2.2; stroke-linecap: round; opacity: .9; }
 .board-svg .skunk.dbl { stroke-dasharray: 2.5 2.5; }
@@ -189,20 +190,38 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .board-legend .sk.dbl { border-top-style: dashed; }
 .board-svg .peg { transition: transform .9s cubic-bezier(.5, 1.6, .4, 1); }
 .board-svg .peg circle { fill: var(--c); }
-.board-svg .peg.front circle:not(.glow) { stroke: rgba(255,255,255,.75); stroke-width: 1.2; }
-.board-svg .peg.back { opacity: .55; }
-.board-svg .peg .glow { fill: var(--c); opacity: .22; filter: blur(3px); }
+.board-svg .peg circle.shine { fill: url(#peg-shine); }
+.board-svg .peg { filter: drop-shadow(0 1.6px 1.2px rgba(0, 0, 0, .7)); }
+.board-svg .peg.front circle.body { stroke: rgba(0, 0, 0, .35); stroke-width: .8; }
+.board-svg .peg.back { opacity: .72; }
+.board-svg .peg .glow { fill: var(--c); opacity: .18; filter: blur(3px); }
 
 /* ---------- cards ---------- */
 .card {
   --w: var(--card-w);
   position: relative; width: var(--w); height: calc(var(--w) * 1.4); flex: none;
-  border-radius: calc(var(--w) * .1); background: linear-gradient(160deg, #ffffff, #eef1f4);
-  box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 8px 20px -8px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.3);
+  border-radius: calc(var(--w) * .06);
+  background: url(textures/paper.png), linear-gradient(168deg, #fffefb 0%, #f8f5ee 55%, #ede8dc 100%);
+  background-size: 128px 128px, auto;
+  /* edge of the card stock, then a tight contact shadow and a soft one from the lamp above */
+  box-shadow:
+    inset 0 0 0 .6px rgba(60, 50, 30, .38), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(0,0,0,.08),
+    0 1px 1px rgba(0,0,0,.38), 0 3px 6px -1px rgba(0,0,0,.32), 0 14px 24px -10px rgba(0,0,0,.6);
   color: #18202b; user-select: none; -webkit-user-select: none;
   font-size: calc(var(--w) * .2);
 }
 .card.red { color: #d61f45; }
+.card .face-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
+.card.real > .idx { display: none; }
+/* A faint sheen across the stock, as if catching the lamp. */
+.card::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(122deg, rgba(255,255,255,.32) 0%, rgba(255,255,255,0) 32%, rgba(0,0,0,0) 68%, rgba(0,0,0,.06) 100%);
+}
+.card.placeholder::after { display: none; }
+.hand-card.interactive:hover, .hand-card.selected {
+  box-shadow: inset 0 0 0 .6px rgba(60,50,30,.38), 0 2px 3px rgba(0,0,0,.3), 0 22px 30px -10px rgba(0,0,0,.65);
+}
 .card .idx { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: .95; font-weight: 700; }
 .card .idx b { font-family: var(--serif); font-size: 1.1em; letter-spacing: -.04em; }
 .card .idx span { font-size: .85em; }
@@ -218,22 +237,18 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 }
 .card .face-r { font-family: var(--serif); font-weight: 700; font-size: 1.9em; line-height: 1; }
 .card .face-s { font-size: .9em; }
-.card.back {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,.18) 0 18%, transparent 19%),
-    repeating-linear-gradient(45deg, rgba(255,255,255,.07) 0 2px, transparent 2px 7px),
-    linear-gradient(145deg, #1b8f6a, #0d5a63);
-  border: 2px solid #f4f7f6; box-shadow: 0 6px 14px -6px rgba(0,0,0,.7);
-}
-.card.back span { position: absolute; inset: 7%; border-radius: inherit; border: 1px solid rgba(255,255,255,.35); }
+.card.back { background: url(cards/back.svg) center / 100% 100% no-repeat, url(textures/paper.png), #f8f5ee; }
+.card.back span { display: none; }
 .card.placeholder { background: transparent; border: 1.5px dashed var(--line-2); box-shadow: none; }
-.card.xs { --w: 26px; border-width: 1.5px; margin-left: -12px; }
+.card.xs { --w: 26px; margin-left: -12px; box-shadow: inset 0 0 0 .5px rgba(60,50,30,.4), 0 1px 2px rgba(0,0,0,.45); }
 .card.xs:first-child { margin-left: 0; }
 .card.sm { --w: 48px; }
 .card.md { --w: 64px; }
 .card.xs-face { --w: 34px; font-size: 13px; }
 .card.xs-face .pips, .card.xs-face .face, .card.xs-face .ace, .card.xs-face .br { display: none; }
 .card.xs-face .tl { position: static; height: 100%; justify-content: center; font-size: 1.15em; }
+.card.xs-face.real > .face-art { display: none; }
+.card.xs-face.real > .idx { display: flex; }
 .card.dim { opacity: .55; }
 
 /* ---------- suits ---------- */
@@ -278,24 +293,57 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .center-hint { display: block; text-align: center; margin-top: 8px; }
 .lobby #fill-bots { margin-bottom: 10px; }
 
-.felt {
-  position: relative; border-radius: 26px; padding: 26px 22px 20px;
+/* The play area is one card table: felt cloth inside a wooden rail, lit by a lamp above. */
+#table.on-felt {
+  --rail: 14px;
+  position: relative; display: grid; gap: 14px; border-radius: 34px; padding: 18px 18px 20px;
+  border: var(--rail) solid transparent;
   background:
-    radial-gradient(ellipse at 50% 30%, rgba(255,255,255,.07), transparent 60%),
-    radial-gradient(ellipse at center, #11573f 0%, #0a3a2a 60%, #072a1f 100%);
-  border: 1px solid rgba(62, 224, 161, .18);
-  box-shadow: inset 0 2px 30px rgba(0,0,0,.45), var(--shadow);
+    url(textures/felt.png) padding-box,
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(255, 236, 190, .11), transparent 70%) padding-box,
+    radial-gradient(ellipse 95% 80% at 50% 45%, #1c7c52 0%, #146243 42%, #0d4631 75%, #082f21 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 228, 190, .26), rgba(255, 228, 190, 0) 30%, rgba(0, 0, 0, .38)) border-box,
+    url(textures/wood.png) border-box;
+  background-size: 256px 256px, auto, auto, auto, 512px 256px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, .55),
+    inset 0 14px 26px -8px rgba(0, 0, 0, .62),
+    inset 0 -8px 18px -8px rgba(0, 0, 0, .42),
+    0 0 0 1px rgba(0, 0, 0, .7),
+    0 34px 70px -24px rgba(0, 0, 0, .9);
+}
+/* The rail's rounded top edge catching the light. */
+#table.on-felt::before {
+  content: ''; position: absolute; inset: calc(var(--rail) * -1); border-radius: 34px; pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 230, 195, .38), inset 0 0 0 1px rgba(255, 220, 170, .08), inset 0 -2px 3px rgba(0, 0, 0, .45);
+}
+/* The centre of the table: a line printed on the cloth. */
+.felt {
+  position: relative; border-radius: 28px; padding: 24px 22px 20px;
+  border: 1.5px solid rgba(255, 240, 205, .2);
+  background: radial-gradient(ellipse at 50% 40%, rgba(255, 240, 205, .05), transparent 70%);
+  box-shadow: inset 0 0 0 5px rgba(0, 0, 0, .06);
 }
 .felt::after {
-  content: ''; position: absolute; inset: 8px; border-radius: 20px; pointer-events: none;
-  border: 1px solid rgba(255,255,255,.05);
+  content: ''; position: absolute; inset: 5px; border-radius: 23px; pointer-events: none;
+  border: 1px solid rgba(255, 240, 205, .08);
+}
+/* Player spots sit on the cloth. */
+#table.on-felt .seat, #table.on-felt .me { background: rgba(0, 0, 0, .2); border-color: rgba(255, 240, 205, .09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+#table.on-felt .seat.turn, #table.on-felt .me.turn { border-color: color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 40px -12px var(--c); }
+#table.on-felt .status { text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+#table.on-felt .panel { background: rgba(0, 0, 0, .22); }
+@media (max-width: 760px) {
+  #table.on-felt { --rail: 9px; border-radius: 24px; padding: 10px 8px 12px; gap: 10px; }
+  #table.on-felt::before { border-radius: 24px; }
+  .felt { border-radius: 20px; }
 }
 .felt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: center; }
 .slot { display: grid; justify-items: center; gap: 8px; }
 .slot-label { font-size: 12px; color: rgba(233,242,238,.65); font-weight: 500; white-space: nowrap; }
 .deck { position: relative; width: 64px; height: 90px; }
 .deck .card { position: absolute; inset: 0; }
-.deck .back { box-shadow: 2px 2px 0 #e9eeec, 4px 4px 0 #d5dcd9, 0 10px 20px -6px rgba(0,0,0,.6); }
+.deck .back { box-shadow: 1px 1px 0 #e6e0d2, 2px 2px 0 #cfc8b8, 3px 3px 0 #e6e0d2, 4px 4px 0 #bfb8a8, 0 10px 20px -6px rgba(0,0,0,.65); }
 .deck .starter { translate: 10px -6px; rotate: 6deg; }
 .deck .starter.animate { animation: flip-in .6s cubic-bezier(.3, 1.4, .5, 1) both; }
 .crib-stack { position: relative; width: 60px; height: 70px; }
@@ -505,9 +553,11 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .chips { display: inline-flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; }
 .chip {
   width: 14px; height: 14px; border-radius: 50%; flex: none; display: inline-block;
-  background: radial-gradient(circle, var(--chip) 0 38%, #fff 39% 46%, var(--chip) 47%);
-  box-shadow: 0 0 0 1.5px rgba(255,255,255,.85) inset, 0 1px 2px rgba(0,0,0,.6);
-  border: 1.5px dashed rgba(255,255,255,.75);
+  background:
+    radial-gradient(circle at 38% 32%, rgba(255,255,255,.35), transparent 45%),
+    radial-gradient(circle, var(--chip) 0 40%, rgba(255,255,255,.92) 41% 46%, transparent 47%),
+    repeating-conic-gradient(var(--chip) 0 22.5deg, #f6f3ea 22.5deg 37.5deg, var(--chip) 37.5deg 45deg);
+  box-shadow: inset 0 0 0 .8px rgba(0,0,0,.35), inset 0 -1px 1px rgba(0,0,0,.25), 0 1px 0 rgba(0,0,0,.55), 0 2px 3px rgba(0,0,0,.45);
 }
 .chip.lg { width: 20px; height: 20px; }
 .pk-opponents { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
@@ -795,7 +845,14 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 }
 
 /* ---------- Wizard ---------- */
-.card.special { color: #fff; overflow: hidden; }
+.card.special {
+  color: #fff; overflow: hidden;
+  /* a white printed border with a fine gold line, like the rest of the deck */
+  box-shadow:
+    inset 0 0 0 calc(var(--w) * .045) #fbf8f0, inset 0 0 0 calc(var(--w) * .045 + 1px) rgba(196, 160, 80, .95),
+    0 1px 1px rgba(0,0,0,.38), 0 3px 6px -1px rgba(0,0,0,.32), 0 14px 24px -10px rgba(0,0,0,.6);
+}
+.card.special.xs-face { box-shadow: inset 0 0 0 1.5px #fbf8f0, 0 1px 2px rgba(0,0,0,.4); }
 .card.wizard { background: radial-gradient(circle at 50% 35%, #7c5cff, #3b1d8f 70%, #241357); }
 .card.jester { background: radial-gradient(circle at 50% 35%, #ffd45c, #e08a1e 70%, #a85410); color: #3a1d02; }
 .card.special .idx b { font-family: var(--sans, inherit); font-size: .95em; letter-spacing: 0; }

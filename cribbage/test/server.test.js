@@ -326,6 +326,15 @@ test('Truco over HTTP: both versions play to the end through /act, with their ow
 });
 
 test('pages and assets are served (on Windows too), and nothing outside public/', async () => {
+  // Printed card faces and table textures: long-cached; text files gzipped when asked.
+  for (const path of ['/cards/KH.svg', '/cards/4c/QD.svg', '/cards/back.svg', '/textures/felt.png', '/textures/wood.png']) {
+    const r = await fetch(BASE + path);
+    assert.equal(r.status, 200, path);
+    assert.match(r.headers.get('cache-control'), /max-age=604800/, path);
+  }
+  const gz = await fetch(BASE + '/cards/KH.svg', { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(gz.headers.get('content-encoding'), 'gzip');
+  assert.match(await gz.text(), /<svg/); // fetch unzips it
   for (const path of ['/', '/leaders', '/g/abc', '/app.js', '/truco-ui.js', '/wizard-ui.js', '/tutorial.js', '/tutorials.js']) assert.equal((await fetch(BASE + path)).status, 200, path);
   for (const path of ['/..%2fpackage.json', '/..%5cpackage.json', '/%2e%2e%5csrc%5cserver.js']) assert.equal((await fetch(BASE + path)).status, 404, path);
 });

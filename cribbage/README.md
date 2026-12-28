@@ -37,6 +37,8 @@ Two versions, each for 2 players or 2 v 2, following the rules on [pagat.com](ht
 
 **Chat:** every game has a Chat tab (and a 💬 button in the top bar) for the players at the table, with one-tap reactions (👍 😂 😮 🔥 GG). Only seated players can read or post; people watching through the link can't. New messages show as a pop-up and an unread count, and send a push notification at most once per person per game every 2 minutes. Messages are up to 300 characters, 5 per 10 seconds; the last 200 per game are kept, and a rematch starts a fresh chat.
 
+**Look:** printed card faces with traditional French court cards (from [SVG-cards](https://github.com/htdebeer/SVG-cards), LGPL-2.1; see `public/cards/README.md`). The cards are drawn on paper stock with an edge, a sheen and shadows from a lamp above. Each game is played on one felt table inside a wooden rail, cribbage scores are kept on a wooden board with drilled holes and round pegs, and Hold'em uses casino chips. The four-colour deck option swaps in green clubs and blue diamonds. Textures are small tiling images made by `scripts/make-textures.py`, and the card files come from `npm run cards`. The server gzips text files and caches card art and textures for a week.
+
 **How to play:** every game has an optional, step-by-step tutorial with example cards. Open it from the home page, the invite page or the **?** at the top of a table. The first time you sit down at a game, the table offers it once; ✕ turns it down for good. The text and examples are in `public/tutorials.js`, and the tests check every example against the rules engines.
 
 ## Texas Hold'em

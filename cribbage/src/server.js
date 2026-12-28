@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { readFile, stat, readdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join, extname, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -422,6 +423,18 @@ export const trackTitle = (file) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 
+// Text files are gzipped once and kept (the card faces shrink to about a quarter).
+const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.webmanifest']);
+const gzCache = new Map();
+async function gzipped(file, body) {
+  const { mtimeMs } = await stat(file);
+  const hit = gzCache.get(file);
+  if (hit?.mtimeMs === mtimeMs) return hit.data;
+  const data = gzipSync(body);
+  gzCache.set(file, { mtimeMs, data });
+  return data;
+}
+
 async function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
   let path = posix.normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -437,11 +450,17 @@ async function serveStatic(req, res) {
   }
   const type = TYPES[extname(file)] || 'application/octet-stream';
   if (AUDIO.has(extname(file))) return serveRanged(req, res, file, type);
-  res.writeHead(200, {
-    'Content-Type': type,
-    'Cache-Control': ['/index.html', '/sw.js', '/manifest.webmanifest'].includes(path) ? 'no-cache' : 'public, max-age=300',
-  });
-  res.end(await readFile(file));
+  // Card faces and textures never change in place, so they can be cached for a week.
+  const cache = ['/index.html', '/sw.js', '/manifest.webmanifest'].includes(path) ? 'no-cache'
+    : path.startsWith('/cards/') || path.startsWith('/textures/') ? 'public, max-age=604800' : 'public, max-age=300';
+  const body = await readFile(file);
+  const headers = { 'Content-Type': type, 'Cache-Control': cache, Vary: 'Accept-Encoding' };
+  if (COMPRESSIBLE.has(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip' });
+    return res.end(await gzipped(file, body));
+  }
+  res.writeHead(200, headers);
+  res.end(body);
 }
 
 // Audio is streamed with HTTP range support: Safari (iPhone) won't play
