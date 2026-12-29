@@ -15,9 +15,9 @@ const SUIT_PATHS = {
 export const suitSVG = (s) =>
   `<svg class="suit" viewBox="0 0 100 100" aria-hidden="true"><path d="${SUIT_PATHS[s]}"/></svg>`;
 
-// Display preference: four-colour suits (clubs green, diamonds blue), on by default.
+// Display preference: four-colour suits (clubs green, diamonds blue), off by default.
 const DISPLAY_KEY = 'cribbage.display';
-let display = { fourColor: true };
+let display = { fourColor: false };
 try {
   display = { ...display, ...JSON.parse(localStorage.getItem(DISPLAY_KEY) || '{}') };
 } catch { /* defaults */ }
