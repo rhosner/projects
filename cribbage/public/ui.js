@@ -17,18 +17,50 @@ export const suitSVG = (s) =>
 
 // Display preference: four-colour suits (clubs green, diamonds blue), off by default.
 const DISPLAY_KEY = 'cribbage.display';
-let display = { fourColor: false };
+let display = { fourColor: false, theme: 'green' };
 try {
   display = { ...display, ...JSON.parse(localStorage.getItem(DISPLAY_KEY) || '{}') };
 } catch { /* defaults */ }
-document.documentElement.classList.toggle('four-color', display.fourColor);
+
+// Colour schemes: [id, name, felt centre, felt edge, accent, page colour (for the phone's status bar)].
+export const THEMES = [
+  ['green', 'Green', '#1c7c52', '#0d4631', '#3ee0a1', '#07110d'],
+  ['casino', 'Casino', '#1d7a4f', '#0e452f', '#e3b55b', '#0c0c08'],
+  ['burgundy', 'Burgundy', '#8a2433', '#52121d', '#e9c46a', '#100809'],
+  ['navy', 'Navy', '#245b8f', '#133658', '#f2a65a', '#070b12'],
+  ['midnight', 'Midnight', '#3a4046', '#212529', '#ff6b5a', '#0a0a0b'],
+  ['purple', 'Purple', '#4f2d7f', '#2f1a4d', '#5ee6c4', '#0b0810'],
+];
+function applyDisplay() {
+  const root = document.documentElement;
+  root.classList.toggle('four-color', display.fourColor);
+  const theme = THEMES.find((t) => t[0] === display.theme) ?? THEMES[0];
+  if (theme[0] === 'green') delete root.dataset.theme;
+  else root.dataset.theme = theme[0];
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme[5]);
+}
+applyDisplay();
+
+/** The colour scheme swatches; clicking one is handled by bindThemePick. */
+export function themePickHTML() {
+  return `<div class="theme-pick" role="radiogroup" aria-label="Colour scheme"><span>Table colours</span>${THEMES.map(([id, name, f1, f2, a]) =>
+    `<button type="button" class="theme-swatch" role="radio" data-theme-pick="${id}" aria-checked="${display.theme === id}" style="--f1:${f1};--f2:${f2};--a:${a}"><i></i>${name}</button>`).join('')}</div>`;
+}
+export function bindThemePick(root) {
+  for (const b of root.querySelectorAll('[data-theme-pick]')) {
+    b.onclick = () => {
+      setDisplayPref('theme', b.dataset.themePick);
+      for (const x of root.querySelectorAll('[data-theme-pick]')) x.setAttribute('aria-checked', String(x === b));
+    };
+  }
+}
 export const displayPrefs = () => ({ ...display });
 export function setDisplayPref(key, on) {
   display[key] = on;
   try {
     localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
   } catch { /* fine */ }
-  document.documentElement.classList.toggle('four-color', display.fourColor);
+  applyDisplay();
   // Swap the printed faces already on screen (clubs and diamonds change).
   for (const el of document.querySelectorAll('.card.real[data-card]')) {
     const img = el.querySelector('.face-art');
