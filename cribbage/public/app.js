@@ -1,5 +1,5 @@
 import {
-  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor, preloadFaces,
+  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor, preloadFaces, themePickHTML, bindThemePick,
 } from './ui.js';
 import {
   pushAvailability, ensureSubscription, currentSubscription, registerServiceWorker, isStandalone,
@@ -309,7 +309,9 @@ function renderHome() {
   const sel = (id, opts, value) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   app.innerHTML = `
     <div class="home">
-      <header class="topbar">${brand}<div class="top-actions"><a class="btn ghost" href="/leaders" data-link>🏆 Leaderboard</a></div></header>
+      <header class="topbar">${brand}<div class="top-actions">
+        <details class="sound-menu theme-menu" id="theme-menu"><summary class="icon-btn" title="Table colours">🎨</summary><div class="sound-pop">${themePickHTML()}</div></details>
+        <a class="btn ghost" href="/leaders" data-link>🏆 Leaderboard</a></div></header>
       <section class="hero">
         <h1>Card games with your friends,<br><span class="grad">wherever they are.</span></h1>
         <p>Cribbage, Wizard, Truco and Thirty-One you can play on your own time, and Texas Hold’em for game night. Every game saves itself.</p>
@@ -414,6 +416,7 @@ function renderHome() {
     };
   }
   $('#how-to').onclick = () => howToPlay(game);
+  bindThemePick($('#theme-menu'));
   $('#he-stack').onchange = () => ($('#he-stack-custom-wrap').hidden = $('#he-stack').value !== 'custom');
   $('#he-blinds').onchange = () => ($('#he-bb-custom-wrap').hidden = $('#he-blinds').value !== 'custom');
 
@@ -1162,6 +1165,7 @@ function mountGame(id) {
         <label class="switch"><input type="checkbox" data-pref="music" ${p.music ? 'checked' : ''}><span>Background music</span></label>
         <label class="track-pick"><span>Song</span><select id="music-track">${trackOptions()}</select></label>
         <label class="switch"><input type="checkbox" data-display="fourColor" ${displayPrefs().fourColor ? 'checked' : ''}><span>Four-colour suits <small class="muted">♣ green, ♦ blue</small></span></label>
+        ${themePickHTML()}
       </div></details>`;
   }
 
@@ -1217,6 +1221,7 @@ function mountGame(id) {
     const track = $('#music-track');
     if (track) track.onchange = () => setSoundPref('track', track.value);
     menu.addEventListener('toggle', () => menu.open && refreshTrackPicker());
+    bindThemePick(menu);
     for (const box of menu.querySelectorAll('input[data-display]')) {
       box.onchange = () => setDisplayPref(box.dataset.display, box.checked);
     }
