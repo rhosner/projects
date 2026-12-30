@@ -5,7 +5,12 @@
 // - 2-9 players, everyone starts with the same stack; last player with chips wins.
 // - Button moves each hand. Heads-up, the button posts the small blind and acts
 //   first before the flop and last after it.
-// - Blinds double every `levelHands` hands (0 = never).
+// - Blinds go up either every `levelHands` hands (doubling; 0 = never) or, in a
+//   tournament (`format: 'clock'`), every `levelMinutes` minutes along a standard
+//   ladder. A new level starts with the first hand dealt after the clock runs out.
+// - Rebuys: during the first `rebuyLevels` levels a busted player may buy back in
+//   (up to `maxRebuys` times) and plays from the next hand. Bots rebuy at once.
+//   When the window closes, everyone still out gets their finishing place.
 // - Minimum bet is the big blind; a raise must be at least the size of the last
 //   full raise. An all-in for less doesn't reopen betting to players who have
 //   already acted (they may only call or fold).
@@ -16,8 +21,33 @@
 import { newDeck, shuffle, randomInt, RuleError } from './engine.js';
 import { bestHand, compareScores, pokerRank } from './poker-hands.js';
 
-export const HOLDEM_DEFAULTS = { startingStack: 1500, smallBlind: 10, bigBlind: 20, levelHands: 10, actionSeconds: 60 };
+export const HOLDEM_DEFAULTS = {
+  startingStack: 1500, smallBlind: 10, bigBlind: 20, levelHands: 10, actionSeconds: 60,
+  format: 'hands', levelMinutes: 10, rebuyLevels: 0, maxRebuys: 1,
+};
 const AWAY_SECONDS = 4;
+const REBUY_WAIT_MS = 30_000; // last player standing, but a busted player could still rebuy
+
+// The tournament blind ladder, as multiples of the starting big blind.
+const LADDER = [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500];
+/** Blinds for a level: [small, big]. Level 1 keeps the blinds the host chose; later
+ *  levels follow the ladder, skipping steps whose big blind wouldn't split evenly. */
+export function blindsAt(settings, level) {
+  if (level <= 1) return [settings.smallBlind, settings.bigBlind];
+  const nice = (raw) => {
+    const mag = 10 ** Math.max(0, Math.floor(Math.log10(raw)) - 1); // two significant figures
+    return Math.max(2, Math.round(raw / mag) * mag);
+  };
+  let bb = settings.bigBlind;
+  for (let k = 1, i = 1; k < level; i++) {
+    const mult = i < LADDER.length ? LADDER[i] : LADDER.at(-1) * 1.25 ** (i - LADDER.length + 1);
+    const next = nice(settings.bigBlind * mult);
+    if (next % 2 || next <= bb) continue;
+    bb = next;
+    k++;
+  }
+  return [bb / 2, bb];
+}
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -36,6 +66,10 @@ export function cleanSettings(raw = {}) {
     bigBlind: int(raw.bigBlind, 2, 100_000, HOLDEM_DEFAULTS.bigBlind),
     levelHands: int(raw.levelHands, 0, 100, HOLDEM_DEFAULTS.levelHands),
     actionSeconds: int(raw.actionSeconds, 10, 600, HOLDEM_DEFAULTS.actionSeconds),
+    format: raw.format === 'clock' ? 'clock' : 'hands',
+    levelMinutes: int(raw.levelMinutes, 1, 60, HOLDEM_DEFAULTS.levelMinutes),
+    rebuyLevels: int(raw.rebuyLevels, 0, 20, HOLDEM_DEFAULTS.rebuyLevels),
+    maxRebuys: int(raw.maxRebuys, 1, 99, HOLDEM_DEFAULTS.maxRebuys),
   };
   s.smallBlind = int(raw.smallBlind, 1, s.bigBlind, Math.max(1, Math.floor(s.bigBlind / 2)));
   if (s.bigBlind * 2 > s.startingStack) throw new RuleError('The big blind must be at most half the starting stack');
@@ -66,6 +100,9 @@ export function createHoldem({ id, maxPlayers = 6, settings = {} }) {
     hand: null,
     lastHand: null,
     winner: null,
+    startedAt: null,
+    bustSeq: 0,
+    rebuyDeadline: null,
     log: [],
     nextGameId: null,
   };
@@ -76,7 +113,7 @@ export function addHoldemPlayer(state, { id, name, tokenHash, bot = false, playe
   if (state.players.length >= state.numPlayers) throw new RuleError('This game is full');
   state.players.push({
     id, name, tokenHash, bot, playerId, joinedAt: Date.now(),
-    stack: state.settings.startingStack, out: false, place: null, timeouts: 0,
+    stack: state.settings.startingStack, out: false, place: null, timeouts: 0, rebuys: 0, bustSeq: 0,
   });
   log(state, `${name} sat down`);
   if (state.players.length === state.numPlayers) startHoldem(state, rng);
@@ -84,14 +121,18 @@ export function addHoldemPlayer(state, { id, name, tokenHash, bot = false, playe
 }
 
 /** Start with whoever is seated (the host can start before every seat fills). */
-export function startHoldem(state, rng = randomInt) {
+export function startHoldem(state, rng = randomInt, now = Date.now()) {
   if (state.status !== 'lobby') throw new RuleError('This game has already started');
   if (state.players.length < 2) throw new RuleError('You need at least 2 players');
   state.numPlayers = state.players.length;
   state.status = 'playing';
   state.button = rng(state.numPlayers);
-  log(state, `Shuffle up and deal. ${fmt(state.settings.startingStack)} chips each, blinds ${state.sb}/${state.bb}.`);
-  startHand(state, rng, true);
+  state.startedAt = now;
+  const st = state.settings;
+  const clock = st.format === 'clock' ? ` Blinds go up every ${st.levelMinutes} minutes.` : '';
+  const rebuys = st.rebuyLevels ? ` Rebuys are open for the first ${st.rebuyLevels} level${st.rebuyLevels > 1 ? 's' : ''}.` : '';
+  log(state, `Shuffle up and deal. ${fmt(st.startingStack)} chips each, blinds ${state.sb}/${state.bb}.${clock}${rebuys}`);
+  startHand(state, rng, true, now);
 }
 
 const activeSeats = (state) => state.players.map((p, i) => i).filter((i) => !state.players[i].out);
@@ -105,15 +146,35 @@ function nextSeat(state, from, pred) {
 const inHand = (state, s) => !state.hand.folded[s];
 const canAct = (state, s) => inHand(state, s) && !state.hand.allIn[s];
 
-function startHand(state, rng, first = false) {
+/** The clock level reached by `now` (tournaments only). */
+const clockLevel = (state, now) => (Number.isFinite(now) // a look-ahead with no real time leaves the level alone
+  ? 1 + Math.floor(Math.max(0, now - state.startedAt) / (state.settings.levelMinutes * 60_000))
+  : state.level);
+export const rebuyOpen = (state) => state.settings.rebuyLevels > 0 && state.level <= state.settings.rebuyLevels && state.status === 'playing';
+export function canRebuy(state, seat) {
+  const p = state.players[seat];
+  return !!p && p.out && p.place == null && rebuyOpen(state) && (p.rebuys ?? 0) < state.settings.maxRebuys;
+}
+
+function startHand(state, rng, first = false, now = Date.now()) {
   const n = state.numPlayers;
   state.handNo += 1;
-  const lh = state.settings.levelHands;
-  if (lh > 0 && state.handNo > 1 && (state.handNo - 1) % lh === 0) {
+  const st = state.settings;
+  const before = state.level;
+  if (st.format === 'clock') {
+    if (!first) state.level = Math.max(state.level, clockLevel(state, now));
+    [state.sb, state.bb] = blindsAt(st, state.level);
+  } else if (st.levelHands > 0 && state.handNo > 1 && (state.handNo - 1) % st.levelHands === 0) {
     state.level += 1;
     state.sb *= 2;
     state.bb *= 2;
-    log(state, `Blinds up: ${fmt(state.sb)}/${fmt(state.bb)}`, { kind: 'level', calls: [{ label: `Blinds ${fmt(state.sb)}/${fmt(state.bb)}` }] });
+  }
+  if (state.level > before) {
+    log(state, `Level ${state.level}. Blinds up: ${fmt(state.sb)}/${fmt(state.bb)}`, { kind: 'level', calls: [{ label: `Blinds ${fmt(state.sb)}/${fmt(state.bb)}` }] });
+    if (st.rebuyLevels && before <= st.rebuyLevels && state.level > st.rebuyLevels) {
+      log(state, 'Rebuys are closed', { kind: 'level' });
+      placeTheBusted(state);
+    }
   }
   if (!first || state.players[state.button].out) state.button = nextSeat(state, state.button, (s) => !state.players[s].out);
 
@@ -226,6 +287,7 @@ export function options(state, seat) {
 }
 
 export function holdemAct(state, seat, action, { auto = false } = {}) {
+  if (action?.type === 'rebuy') return rebuy(state, seat);
   const o = options(state, seat);
   if (!o) throw new RuleError("It's not your turn");
   const h = state.hand;
@@ -305,7 +367,14 @@ export function holdemAutoStep(state, rng = randomInt, now = Date.now()) {
   const h = state.hand;
 
   if (state.phase === 'handover') {
-    bustAndAdvance(state, rng);
+    bustAndAdvance(state, rng, now);
+    return state.phase === 'rebuy-wait' ? 'rebuy-wait' : 'next-hand';
+  }
+  if (state.phase === 'rebuy-wait') {
+    if (activeSeats(state).length < 2 && pendingRebuyers(state).length && now < state.rebuyDeadline) return null;
+    state.rebuyDeadline = null;
+    if (activeSeats(state).length < 2) finish(state);
+    else startHand(state, rng, false, now);
     return 'next-hand';
   }
   if (state.phase !== 'betting') return null;
@@ -450,31 +519,84 @@ function clearPot(h) {
   h.bets = h.bets.map(() => 0);
 }
 
-function bustAndAdvance(state, rng) {
+function bustAndAdvance(state, rng, now = Date.now()) {
   const h = state.hand;
   const busted = activeSeats(state).filter((s) => state.players[s].stack === 0);
-  const remaining = activeSeats(state).length - busted.length;
   // Players knocked out in the same hand: the one who started it with more chips places higher.
   busted.sort((a, b) => h.startStacks[b] - h.startStacks[a]);
-  busted.forEach((s, k) => {
-    const p = state.players[s];
-    p.out = true;
-    p.place = remaining + 1 + k;
-    log(state, `${p.name} is out in ${ordinal(p.place)} place`, { seat: s, kind: 'poker-out', calls: [{ label: `Out in ${ordinal(p.place)}` }] });
-  });
-  if (remaining <= 1) {
-    const w = activeSeats(state)[0];
-    state.players[w].place = 1;
-    state.winner = w;
-    state.status = 'finished';
-    state.phase = 'done';
-    state.finishedAt = Date.now();
-    state.hand.toAct = null;
-    state.hand.deadline = null;
-    log(state, `${state.players[w].name} wins the tournament!`, { seat: w, kind: 'win' });
+  const open = rebuyOpen(state);
+  if (open) {
+    // Inside the rebuy window nobody gets a place yet; the order they went out is kept.
+    for (const s of [...busted].reverse()) {
+      const p = state.players[s];
+      p.out = true;
+      p.bustSeq = ++state.bustSeq;
+      if (p.bot && canRebuy(state, s)) rebuy(state, s);
+      else if (canRebuy(state, s)) log(state, `${p.name} is busted. They can rebuy until level ${state.settings.rebuyLevels} ends.`, { seat: s, kind: 'poker-out', calls: [{ label: 'Busted' }] });
+      else log(state, `${p.name} is out`, { seat: s, kind: 'poker-out', calls: [{ label: 'Out' }] });
+    }
+  } else {
+    const remaining = activeSeats(state).length - busted.length;
+    busted.forEach((s, k) => {
+      const p = state.players[s];
+      p.out = true;
+      p.place = remaining + 1 + k;
+      log(state, `${p.name} is out in ${ordinal(p.place)} place`, { seat: s, kind: 'poker-out', calls: [{ label: `Out in ${ordinal(p.place)}` }] });
+    });
+  }
+  if (activeSeats(state).length <= 1) {
+    // One player left, but someone could still buy back in: give them a moment.
+    if (open && pendingRebuyers(state).length) {
+      state.phase = 'rebuy-wait';
+      state.rebuyDeadline = now + REBUY_WAIT_MS;
+      h.toAct = null;
+      h.deadline = null;
+      log(state, 'Waiting for a rebuy…', { kind: 'level' });
+      return;
+    }
+    finish(state);
     return;
   }
-  startHand(state, rng);
+  startHand(state, rng, false, now);
+}
+
+const pendingRebuyers = (state) => state.players.map((p, i) => i).filter((i) => !state.players[i].bot && canRebuy(state, i));
+
+/** Give everyone who is out but unplaced a place: the later they went out, the higher. */
+function placeTheBusted(state) {
+  const waiting = state.players.map((p, i) => i).filter((i) => state.players[i].out && state.players[i].place == null)
+    .sort((a, b) => state.players[b].bustSeq - state.players[a].bustSeq);
+  const alive = activeSeats(state).length;
+  waiting.forEach((s, k) => {
+    const p = state.players[s];
+    p.place = alive + 1 + k;
+    log(state, `${p.name} finishes ${ordinal(p.place)}`, { seat: s, kind: 'poker-out', calls: [{ label: `Out in ${ordinal(p.place)}` }] });
+  });
+}
+
+function finish(state) {
+  placeTheBusted(state);
+  const w = activeSeats(state)[0];
+  state.players[w].place = 1;
+  state.winner = w;
+  state.status = 'finished';
+  state.phase = 'done';
+  state.finishedAt = Date.now();
+  state.rebuyDeadline = null;
+  state.hand.toAct = null;
+  state.hand.deadline = null;
+  log(state, `${state.players[w].name} wins the tournament!`, { seat: w, kind: 'win' });
+}
+
+/** Buy back in: a fresh starting stack, playing from the next hand. */
+function rebuy(state, seat) {
+  if (!canRebuy(state, seat)) throw new RuleError(rebuyOpen(state) ? 'You can’t rebuy' : 'Rebuys are closed');
+  const p = state.players[seat];
+  p.out = false;
+  p.stack = state.settings.startingStack;
+  p.rebuys = (p.rebuys ?? 0) + 1;
+  p.timeouts = 0;
+  log(state, `${p.name} rebuys for ${fmt(p.stack)}`, { seat, kind: 'rebuy', calls: [{ label: 'Rebuy' }] });
 }
 
 const ordinal = (n) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
@@ -524,6 +646,12 @@ export function holdemView(state, seat) {
     button: state.button,
     winner: state.winner,
     nextGameId: state.nextGameId,
+    // Tournament clock: when the next level starts (with the first hand after it), and its blinds.
+    levelEndsAt: state.settings.format === 'clock' && state.startedAt != null ? state.startedAt + state.level * state.settings.levelMinutes * 60_000 : null,
+    nextBlinds: state.settings.format === 'clock' ? blindsAt(state.settings, state.level + 1) : null,
+    rebuyOpen: rebuyOpen(state),
+    canRebuy: me !== null && canRebuy(state, me),
+    rebuyDeadline: state.rebuyDeadline,
     players: state.players.map((p, i) => ({
       seat: i,
       name: p.name,
@@ -531,6 +659,7 @@ export function holdemView(state, seat) {
       stack: p.stack,
       out: p.out,
       place: p.place,
+      rebuys: p.rebuys ?? 0,
       away: p.timeouts >= 2,
       bet: h ? h.bets[i] : 0,
       folded: h ? h.folded[i] && !p.out : false,

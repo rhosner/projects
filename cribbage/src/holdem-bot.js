@@ -100,11 +100,18 @@ export function holdemBotDecision(state, seat, rng = Math.random) {
 export function holdemNextAutomatic(state, { pace = 1, rng = randomInt, now = Date.now() } = {}) {
   if (state.status !== 'playing') return null;
   const h = state.hand;
+  // Waiting for a busted player to rebuy: go on as soon as someone has, else at the deadline.
+  if (state.phase === 'rebuy-wait') {
+    const ready = holdemPeek(state, now);
+    if (ready) return { kind: 'next-hand', delay: Math.round(HOLDEM_DELAY['next-hand-quick'] * pace), apply: (g) => holdemAutoStep(g, rng, Date.now()) };
+    return { kind: 'timeout', at: state.rebuyDeadline, delay: Math.max(0, state.rebuyDeadline - now), apply: (g) => holdemAutoStep(g, rng, Date.now()) };
+  }
   const step = holdemPeek(state, Infinity); // what would happen ignoring timers
   if (step && step !== 'timeout') {
     let kind = step;
     if (step === 'next-hand' && !state.lastHand?.showdown) kind = 'next-hand-quick';
-    return { kind: step, delay: Math.round(HOLDEM_DELAY[kind] * pace), apply: (g) => holdemAutoStep(g, rng, Infinity) };
+    // Real time, not Infinity: the tournament clock reads it when the next hand is dealt.
+    return { kind: step, delay: Math.round(HOLDEM_DELAY[kind] * pace), apply: (g) => holdemAutoStep(g, rng, Date.now()) };
   }
   if (state.phase !== 'betting' || h.roundDone || h.toAct == null) return null;
   const p = state.players[h.toAct];

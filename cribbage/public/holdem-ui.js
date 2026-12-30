@@ -16,6 +16,7 @@ export const chips = (amount) => `<span class="chips">${chipHTML(amount)}${money
 
 export function holdemStatus(v) {
   if (v.status === 'finished') return `${esc(v.players[v.winner].name)} wins the tournament`;
+  if (v.phase === 'rebuy-wait') return v.canRebuy ? 'You’re busted. Rebuy to keep playing?' : 'Waiting to see if anyone rebuys…';
   if (v.phase === 'handover') {
     const lh = v.lastHand;
     const winners = lh?.results.filter((r) => r.won > 0) ?? [];
@@ -33,7 +34,8 @@ function seatHTML(v, p) {
   if (p.sb) tags.push('<span class="blind-tag">SB</span>');
   if (p.bb) tags.push('<span class="blind-tag">BB</span>');
   let status = '';
-  if (p.out) status = `<span class="pk-status">Out · ${ordinal(p.place)}</span>`;
+  if (p.out) status = p.place ? `<span class="pk-status">Out · ${ordinal(p.place)}</span>` : `<span class="pk-status">${v.rebuyOpen ? 'Busted · may rebuy' : 'Out'}</span>`;
+  if (p.rebuys) tags.push(`<span class="blind-tag" title="Rebuys">+${p.rebuys}</span>`);
   else if (p.folded) status = '<span class="pk-status">Folded</span>';
   else if (p.allIn) status = '<span class="pk-status hot">All in</span>';
   else if (p.away) status = '<span class="pk-status">Away</span>';
@@ -68,12 +70,24 @@ export function holdemTableHTML(v, G) {
       <div class="pk-center">
         <div class="pk-board">${board}</div>
         <div class="pk-pot"><span>${lh ? 'Pot' : 'Pot'}</span><b>${chipHTML(potText, 'lg')}${money(potText)}</b>
-          <small>Blinds ${money(v.sb)}/${money(v.bb)} · hand ${v.handNo}${v.settings.levelHands ? ` · up every ${v.settings.levelHands}` : ''}</small></div>
+          <small>${blindsLine(v)}</small></div>
       </div>
     </div>
     <div class="status ${v.yourTurn ? 'your-turn' : ''}">${holdemStatus(v)}</div>
     ${v.you !== null ? meHTML(v, G) : '<p class="muted center">You’re watching this game.</p>'}`;
 }
+
+/** "Level 3 · blinds 40/80 · next 60/120 in 4:12" (tournament clock) or the hands-based line. */
+function blindsLine(v) {
+  if (!v.levelEndsAt) return `Blinds ${money(v.sb)}/${money(v.bb)} · hand ${v.handNo}${v.settings.levelHands ? ` · up every ${v.settings.levelHands}` : ''}`;
+  const rebuy = v.rebuyOpen ? ` · rebuys open through level ${v.settings.rebuyLevels}` : '';
+  return `Level ${v.level} · blinds ${money(v.sb)}/${money(v.bb)} · next ${money(v.nextBlinds[0])}/${money(v.nextBlinds[1])} in <span class="pk-clock" data-until="${v.levelEndsAt}">–</span>${rebuy}`;
+}
+const clockText = (ms) => {
+  if (ms <= 0) return 'next hand';
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 function meHTML(v, G) {
   const me = v.players[v.you];
@@ -83,8 +97,12 @@ function meHTML(v, G) {
   G.dealtHand = v.handNo;
   const hole = v.hand.length
     ? v.hand.map((card, i) => cardHTML(card, { cls: `hand-card pk-hole ${holeFresh ? 'deal-in' : ''}`, attrs: `style="--i:${i};--n:2"` })).join('')
-    : `<span class="muted">${me.out ? `You finished ${ordinal(me.place)}` : 'Waiting for the next hand'}</span>`;
+    : `<span class="muted">${me.out ? (me.place ? `You finished ${ordinal(me.place)}` : v.canRebuy ? 'You’re busted' : 'You’re out. Your place is settled when rebuys close.') : 'Waiting for the next hand'}</span>`;
   let actions = '';
+  if (v.canRebuy) {
+    actions = `<div class="pk-actions pk-rebuy"><button class="btn primary big" data-pk-rebuy>Rebuy for ${money(v.settings.startingStack)}</button>
+      <small class="muted">${v.rebuyDeadline ? 'The game ends in <span class="pk-clock" data-until="' + v.rebuyDeadline + '">–</span> unless you rebuy.' : `You can rebuy until level ${v.settings.rebuyLevels} ends${v.settings.maxRebuys < 99 ? ` · ${v.settings.maxRebuys - me.rebuys} left` : ''}.`}</small></div>`;
+  }
   if (o) {
     const pot = v.pot;
     const raiseTo = clamp(G.raiseTo ?? o.minRaiseTo, o.minRaiseTo, o.maxRaiseTo);
@@ -123,6 +141,8 @@ function meHTML(v, G) {
 }
 
 export function bindHoldem(v, G, act) {
+  const rb = document.querySelector('[data-pk-rebuy]');
+  if (rb) rb.onclick = () => act('act', { action: { type: 'rebuy' } });
   const o = v.options;
   if (!o) return;
   for (const b of document.querySelectorAll('[data-pk]')) {
@@ -151,6 +171,7 @@ export function bindHoldem(v, G, act) {
 
 /** Keep each visible decision timer bar in sync with the server's deadline. */
 export function tickTimers(v, clockOffset) {
+  for (const el of document.querySelectorAll('.pk-clock[data-until]')) el.textContent = clockText(Number(el.dataset.until) - (Date.now() + clockOffset));
   if (!v?.deadline) return;
   const total = (v.settings.actionSeconds || 60) * 1000;
   const left = Math.max(0, v.deadline - (Date.now() + clockOffset));

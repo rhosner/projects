@@ -345,10 +345,14 @@ function renderHome() {
               <label class="field" id="he-stack-custom-wrap" hidden><span>Custom starting chips</span><input id="he-stack-custom" type="number" min="100" max="1000000" step="50" value="3000" inputmode="numeric"></label>
               <label class="field"><span>Blinds</span>${sel('he-blinds', [[10, '5 / 10'], [20, '10 / 20 (standard)'], [50, '25 / 50'], [100, '50 / 100'], [200, '100 / 200'], ['custom', 'Custom…']], 20)}</label>
               <label class="field" id="he-bb-custom-wrap" hidden><span>Custom big blind</span><input id="he-bb-custom" type="number" min="2" max="100000" step="2" value="40" inputmode="numeric"></label>
-              <label class="field"><span>Blinds go up</span>${sel('he-levels', [[5, 'Every 5 hands'], [10, 'Every 10 hands'], [15, 'Every 15 hands'], [20, 'Every 20 hands'], [0, 'Never']], 10)}</label>
+              <label class="field"><span>Format</span>${sel('he-format', [['hands', 'Blinds by hands'], ['clock', 'Tournament clock']], 'hands')}</label>
+              <label class="field" id="he-levels-wrap"><span>Blinds go up</span>${sel('he-levels', [[5, 'Every 5 hands'], [10, 'Every 10 hands'], [15, 'Every 15 hands'], [20, 'Every 20 hands'], [0, 'Never']], 10)}</label>
+              <label class="field he-clock" hidden><span>Blind levels</span>${sel('he-minutes', [[5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [20, '20 minutes']], 10)}</label>
+              <label class="field he-clock" hidden><span>Rebuys</span>${sel('he-rebuy-levels', [[0, 'None'], [2, 'First 2 levels'], [3, 'First 3 levels'], [4, 'First 4 levels']], 3)}</label>
+              <label class="field he-clock he-rebuys" hidden><span>Rebuys per player</span>${sel('he-max-rebuys', [[1, '1'], [2, '2'], [99, 'Unlimited']], 1)}</label>
               <label class="field"><span>Time to act</span>${sel('he-timer', [[30, '30 seconds'], [60, '60 seconds'], [120, '2 minutes']], 60)}</label>
             </div>
-            <small class="hint">Tournament: everyone starts equal, blinds double on schedule, last player with chips wins. When time runs out you check, or fold if there’s a bet. The host can start before every seat fills.</small>
+            <small class="hint">Everyone starts with the same chips and the last player with chips wins. “Tournament clock” raises the blinds every few minutes and lets busted players rebuy early on. When your time to act runs out you check, or fold if there’s a bet. The host can start before every seat fills.</small>
           </div>
           <div id="opts-thirtyone" class="game-opts" ${game === 'thirtyone' ? '' : 'hidden'}>
             <div class="opt-grid">
@@ -419,6 +423,14 @@ function renderHome() {
   bindThemePick($('#theme-menu'));
   $('#he-stack').onchange = () => ($('#he-stack-custom-wrap').hidden = $('#he-stack').value !== 'custom');
   $('#he-blinds').onchange = () => ($('#he-bb-custom-wrap').hidden = $('#he-blinds').value !== 'custom');
+  const heFormat = () => {
+    const clock = $('#he-format').value === 'clock';
+    $('#he-levels-wrap').hidden = clock;
+    for (const el of document.querySelectorAll('.he-clock')) el.hidden = !clock;
+    if (clock) $('.he-rebuys').hidden = $('#he-rebuy-levels').value === '0';
+  };
+  $('#he-format').onchange = heFormat;
+  $('#he-rebuy-levels').onchange = heFormat;
 
   function newGameBody(name) {
     if (game === 'cribbage') return { type: 'cribbage', name, numPlayers: mode[2], teams: mode[3] };
@@ -430,7 +442,11 @@ function renderHome() {
     const bb = $('#he-blinds').value === 'custom' ? Number($('#he-bb-custom').value) : Number($('#he-blinds').value);
     return {
       type: 'holdem', name, numPlayers: Number($('#he-seats').value),
-      settings: { startingStack: stack, bigBlind: bb, smallBlind: Math.max(1, Math.floor(bb / 2)), levelHands: Number($('#he-levels').value), actionSeconds: Number($('#he-timer').value) },
+      settings: {
+        startingStack: stack, bigBlind: bb, smallBlind: Math.max(1, Math.floor(bb / 2)), levelHands: Number($('#he-levels').value), actionSeconds: Number($('#he-timer').value),
+        format: $('#he-format').value, levelMinutes: Number($('#he-minutes').value),
+        rebuyLevels: $('#he-format').value === 'clock' ? Number($('#he-rebuy-levels').value) : 0, maxRebuys: Number($('#he-max-rebuys').value),
+      },
     };
   }
   async function create(withBots) {
@@ -1174,7 +1190,7 @@ function mountGame(id) {
     const avail = pushAvailability();
     const showBell = !LOCAL && v.you !== null && (avail === 'ready' || avail === 'ios-install');
     const meta = v.status === 'lobby' ? `${gameName(v)} · Lobby`
-      : v.type === 'holdem' ? `Hold’em · Hand ${v.handNo} · Blinds ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}`
+      : v.type === 'holdem' ? `Hold’em · ${v.levelEndsAt ? `Level ${v.level}` : `Hand ${v.handNo}`} · Blinds ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}`
       : v.type === 'thirtyone' ? `Thirty-One · Round ${v.handNo} · ${esc(v.players[v.dealer].name)} deals`
       : v.type === 'wizard' ? `Wizard · ${wizardRoundLabel(v)}`
       : `${isTruco(v) ? `${gameName(v)} · ` : ''}Hand ${v.handNo} · ${esc(v.players[v.dealer].name)} deals`;
@@ -1325,7 +1341,7 @@ function mountGame(id) {
           : v.type === 'thirtyone'
           ? `${st.tokens} tokens each. Send the link; ${v.you === 0 ? 'you can start' : 'the host can start'} once 2 or more are seated, or it starts when every seat fills.`
           : holdem
-          ? `${st.startingStack.toLocaleString()} chips each · blinds ${st.smallBlind}/${st.bigBlind}${st.levelHands ? `, doubling every ${st.levelHands} hands` : ''} · ${st.actionSeconds}s to act. Send the link; ${v.you === 0 ? 'you can start' : 'the host can start'} once 2 or more are seated, or it starts when every seat fills.`
+          ? `${st.format === 'clock' ? 'Tournament · ' : ''}${st.startingStack.toLocaleString()} chips each · blinds ${st.smallBlind}/${st.bigBlind}${st.format === 'clock' ? `, up every ${st.levelMinutes} minutes${st.rebuyLevels ? ` · rebuys for the first ${st.rebuyLevels} levels (${st.maxRebuys >= 99 ? 'unlimited' : `${st.maxRebuys} each`})` : ' · no rebuys'}` : st.levelHands ? `, doubling every ${st.levelHands} hands` : ''} · ${st.actionSeconds}s to act. Send the link; ${v.you === 0 ? 'you can start' : 'the host can start'} once 2 or more are seated, or it starts when every seat fills.`
           : 'Send this link to your friends. The game starts automatically once every seat is taken.'}</p>
         <div class="invite-box"><input readonly value="${esc(link)}" id="invite-link"><button class="btn primary" id="copy-invite">Copy</button>
           ${navigator.share ? '<button class="btn ghost" id="share-invite">Share</button>' : ''}</div>

@@ -45,7 +45,9 @@ Two versions, each for 2 players or 2 v 2, following the rules on [pagat.com](ht
 
 No-limit tournament for 2–9 players. Everyone starts with the same stack; blinds double every few hands; the last player with chips wins.
 
-- **Defaults** (all adjustable when creating a game): 1,500 chips, blinds 10/20, blinds double every 10 hands, 60 seconds to act (30/60/120). Blinds go up by hand count, not clock time.
+- **Defaults** (all adjustable when creating a game): 1,500 chips, blinds 10/20, blinds double every 10 hands, 60 seconds to act (30/60/120).
+- **Format:** *Blinds by hands* (blinds double every N hands) or *Tournament clock*: blinds rise every 5/10/15/20 minutes along a standard ladder (×1, ×1.5, ×2, ×3, ×4, ×5, ×6, ×8, ×10… of the starting big blind, skipping steps that wouldn't split evenly). A new level starts with the first hand dealt after the clock runs out. The table shows the level, the next blinds and a countdown.
+- **Rebuys** (tournament clock): during the first 2, 3 or 4 levels a busted player can buy back in for a fresh starting stack (1, 2 or unlimited times) and plays from the next hand. Bots rebuy by themselves. If only one player has chips left but someone could rebuy, the table waits 30 seconds. When rebuys close, everyone still out is placed in the order they went out (later = higher).
 - **Lobby:** the host can **Start now** once 2+ players are seated (the game also starts when every seat fills). Add bots one at a time or fill every seat.
 - **Timer:** when time runs out you check if you can, otherwise fold. Two timeouts in a row marks you away (auto-acts after a few seconds) until you act again.
 - **Rules:** heads-up blinds (button posts the small blind, acts first preflop), minimum raise = last full raise, all-ins smaller than a full raise don't reopen betting, side pots split by all-in level, odd chips to the first winner left of the button.

@@ -951,3 +951,5 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 @media (max-width: 760px) {
   .sound-pop { position: fixed; left: 12px; right: 12px; top: 74px; width: auto !important; max-height: calc(100vh - 90px); overflow-y: auto; }
 }
+.pk-clock { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); font-size: inherit; }
+.pk-rebuy { align-items: center; }
