@@ -1580,6 +1580,7 @@ function mountGame(id) {
     const color = (seat) => (hasSides(v) ? SIDE_COLORS[v.players[seat]?.side ?? 0] : seatColor(seat));
     let lastSeat = null;
     const msgs = G.chat.map((m) => {
+      if (m.seat === -1) { lastSeat = null; return `<li class="chat-divider"><span>${esc(m.text)}</span></li>`; }
       const mine = m.seat === v.you;
       const head = m.seat !== lastSeat ? `<span class="chat-name" style="--c:${color(m.seat)}">${mine ? 'You' : esc(m.name)}</span>` : '';
       lastSeat = m.seat;
@@ -1652,7 +1653,7 @@ function mountGame(id) {
     try {
       const { messages } = await api(`/games/${id}/chat?after=${G.chatLast}`, { gameId: id });
       const fresh = addChat(messages);
-      const fromOthers = fresh.filter((m) => m.seat !== G.view.you);
+      const fromOthers = fresh.filter((m) => m.seat !== G.view.you && m.seat !== -1);
       if (G.chatLoaded && fromOthers.length) {
         const looking = G.tab === 'chat' && !document.hidden;
         if (!looking) {

@@ -287,6 +287,7 @@ const routes = [
       }
       next.version = 1;
       store.put(next);
+      store.copyChat(game.id, next.id);
       pusher.notify(next, withoutWatching(next.id, turnNotifications(lobby, next, seat))).catch(() => {});
       scheduleBots(next.id);
       game.nextGameId = next.id;
