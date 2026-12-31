@@ -177,6 +177,7 @@ function geometry(rows) {
 
 export function boardRowsFor(el) {
   // An empty board is hidden and measures 0, so the first draw goes by the window instead.
+  if (el.closest('#board-dock')) return 4; // the narrow side column
   return (el.clientWidth || window.innerWidth) < 640 ? 4 : 2;
 }
 
@@ -223,9 +224,22 @@ export function mountBoard(el, sides, rows = 2) {
     <radialGradient id="hole-shade" cx="50%" cy="38%" r="60%"><stop offset="0" stop-color="#050201"/><stop offset=".7" stop-color="#140904"/><stop offset="1" stop-color="#3a2210"/></radialGradient>
     <radialGradient id="peg-shine" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="#fff" stop-opacity=".18"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>
   </defs>`;
-  el.innerHTML = `<svg viewBox="0 0 ${g.width} ${h}" class="board-svg" role="img" aria-label="Cribbage board">${defs}${svg}</svg>
-    <div class="board-legend"><span><i class="sk"></i>Skunk line: finish below 91</span><span><i class="sk dbl"></i>Double skunk: below 61</span></div>`;
+  // Scores sit beside their lanes: flex weights in board units line each tag up with its lane.
+  const tags = Array.from({ length: sides }, (_, lane) => `<div class="bscore" data-lane="${lane}" style="flex-grow:${g.laneH + 8};--c:${SIDE_COLORS[lane]}"></div>`).join('');
+  el.innerHTML = `<div class="board-row"><div class="board-scores"><i style="flex-grow:${TOP - 5}"></i>${tags}<i style="flex-grow:9"></i></div>
+    <svg viewBox="0 0 ${g.width} ${h}" class="board-svg" role="img" aria-label="Cribbage board">${defs}${svg}</svg></div>
+    <div class="board-legend"><span><i class="sk"></i>Skunk: under 91</span><span><i class="sk dbl"></i>Double: under 61</span></div>`;
   el._holeXY = g.holeXY;
+}
+
+/** Name, score and last gain for each lane, beside the lane. `names[lane]`; `mine`/`winner` are lane numbers or null. */
+export function updateBoardScores(el, { names, scores, prevScores, mine = null, winner = null, showDelta = true }) {
+  for (const tag of el.querySelectorAll('.bscore')) {
+    const lane = Number(tag.dataset.lane);
+    const delta = scores[lane] - prevScores[lane];
+    tag.className = `bscore${lane === mine ? ' mine' : ''}${lane === winner ? ' winner' : ''}`;
+    tag.innerHTML = `<span class="bname">${esc(names[lane])}</span><span class="bval">${scores[lane]}${showDelta && delta > 0 ? `<small>+${delta}</small>` : ''}</span>`;
+  }
 }
 
 export function updateBoard(el, scores, prevScores) {
