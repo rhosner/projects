@@ -1,5 +1,5 @@
 import {
-  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, boardRowsFor, preloadFaces, themePickHTML, bindThemePick,
+  SIDE_COLORS, esc, cardHTML, backHTML, miniCard, miniCards, isDoubleTap, cardText, displayPrefs, setDisplayPref, cardValue, sortCards, timeAgo, mountBoard, updateBoard, updateBoardScores, boardRowsFor, preloadFaces, themePickHTML, bindThemePick,
 } from './ui.js';
 import {
   pushAvailability, ensureSubscription, currentSubscription, registerServiceWorker, isStandalone,
@@ -421,6 +421,8 @@ function renderHome() {
   }
   $('#how-to').onclick = () => howToPlay(game);
   bindThemePick($('#theme-menu'));
+  // The 🎨 menu only holds colours, so picking one closes it (after a beat, to see the change).
+  for (const b of $('#theme-menu').querySelectorAll('[data-theme-pick]')) b.addEventListener('click', () => setTimeout(() => ($('#theme-menu').open = false), 250));
   $('#he-stack').onchange = () => ($('#he-stack-custom-wrap').hidden = $('#he-stack').value !== 'custom');
   $('#he-blinds').onchange = () => ($('#he-bb-custom-wrap').hidden = $('#he-blinds').value !== 'custom');
   const heFormat = () => {
@@ -690,7 +692,7 @@ function mountGame(id) {
           <div class="board-wrap" id="board"></div>
           <div id="table"><div class="loading"><div class="spinner"></div></div></div>
         </section>
-        <aside class="side-col panel" id="side"></aside>
+        <div class="side-wrap"><div id="board-dock"></div><aside class="side-col panel" id="side"></aside></div>
       </main>
       <div id="overlay"></div>
     </div>`;
@@ -975,7 +977,7 @@ function mountGame(id) {
       $('#board').innerHTML = '';
       G.boardSides = 0;
     } else {
-      renderScores(v);
+      $('#scores').innerHTML = '';
       renderBoard(v);
     }
     const before = snapshotTable();
@@ -1266,7 +1268,20 @@ function mountGame(id) {
     }).join('');
   }
 
+  /** On wide screens the board sits above the activity panel, where there's room to spare. */
+  function placeBoard() {
+    const el = $('#board');
+    const dock = $('#board-dock');
+    const wide = window.matchMedia('(min-width: 1081px)').matches && !$('#side').classList.contains('hidden');
+    const target = wide ? dock : $('.main-col');
+    if (el.parentElement === target) return;
+    if (wide) dock.append(el);
+    else $('.main-col').insertBefore(el, $('#table'));
+    G.boardRows = 0; // new width: redraw
+  }
+
   function renderBoard(v) {
+    placeBoard();
     const el = $('#board');
     const sides = v.scores.length;
     const rows = boardRowsFor(el);
@@ -1277,6 +1292,11 @@ function mountGame(id) {
       el.getBoundingClientRect(); // commit start positions before animating
     }
     updateBoard(el, v.scores, v.prevScores);
+    updateBoardScores(el, {
+      names: v.scores.map((_, s) => sideLabel(v, s)),
+      scores: v.scores, prevScores: v.prevScores,
+      mine: v.you !== null ? v.players[v.you].side : null, winner: v.winner ?? null, showDelta: v.status !== 'lobby',
+    });
   }
 
   // --- join ----------------------------------------------------------------
@@ -1437,7 +1457,7 @@ function mountGame(id) {
     const crib = Array.from({ length: v.cribCount }, (_, i) => backHTML('sm stackcard', `style="--i:${i}"`)).join('');
 
     const html = `
-      <div class="opponents n${order.length}">${opponents}</div>
+      <div class="opponents crib n${order.length}">${opponents}</div>
       <div class="felt">
         <div class="felt-row">
           <div class="slot">
@@ -1495,9 +1515,9 @@ function mountGame(id) {
     } else if (canPlay) {
       action = `<button class="btn primary big" id="do-play" ${G.selected.length !== 1 || G.busy ? 'disabled' : ''}>
         ${G.selected.length === 1 ? `Play ${cardText(G.selected[0])}` : 'Tap a card to play'}</button>
-        <small class="hint">Double-tap to play instantly</small>`;
+        ${v.handNo <= 2 ? '<small class="hint">Double-tap to play instantly</small>' : ''}`;
     }
-    const keptNote = v.phase === 'pegging' && v.kept ? `<div class="kept">Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
+    const keptNote = v.phase === 'pegging' && v.kept && v.hand.length < v.kept.length ? `<div class="kept">Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
 
     // Your hand's points: as you pick crib cards, then before and after the cut.
     let pts = '';
@@ -1580,6 +1600,7 @@ function mountGame(id) {
     const color = (seat) => (hasSides(v) ? SIDE_COLORS[v.players[seat]?.side ?? 0] : seatColor(seat));
     let lastSeat = null;
     const msgs = G.chat.map((m) => {
+      if (m.seat === -1) { lastSeat = null; return `<li class="chat-divider"><span>${esc(m.text)}</span></li>`; }
       const mine = m.seat === v.you;
       const head = m.seat !== lastSeat ? `<span class="chat-name" style="--c:${color(m.seat)}">${mine ? 'You' : esc(m.name)}</span>` : '';
       lastSeat = m.seat;
@@ -1652,7 +1673,7 @@ function mountGame(id) {
     try {
       const { messages } = await api(`/games/${id}/chat?after=${G.chatLast}`, { gameId: id });
       const fresh = addChat(messages);
-      const fromOthers = fresh.filter((m) => m.seat !== G.view.you);
+      const fromOthers = fresh.filter((m) => m.seat !== G.view.you && m.seat !== -1);
       if (G.chatLoaded && fromOthers.length) {
         const looking = G.tab === 'chat' && !document.hidden;
         if (!looking) {
@@ -1696,9 +1717,9 @@ function mountGame(id) {
   }
 
   // `counting` renders hands un-scored, ready for countThrough() to walk through them.
-  function lastHandHTML(v, counting = false) {
+  function lastHandHTML(v, counting = false, wide = false) {
     const L = v.lastHand;
-    return `<div class="last ${counting ? 'counting' : ''}">
+    return `<div class="last ${counting ? 'counting' : ''} ${wide ? 'results' : ''}">
       <div class="last-head"><span>Hand ${L.handNo} · starter</span>${cardHTML(L.starter, { cls: 'xs-face' })}</div>
       ${L.shows.map((s, k) => {
         const p = v.players[s.seat];
@@ -1833,9 +1854,9 @@ function mountGame(id) {
     if (v.lastHand && v.lastHand.handNo > seen && v.status === 'playing') {
       if (ov.dataset.state === `hand-${v.lastHand.handNo}`) return;
       ov.dataset.state = `hand-${v.lastHand.handNo}`;
-      ov.innerHTML = `<div class="modal-bg"><div class="modal panel">
+      ov.innerHTML = `<div class="modal-bg"><div class="modal panel results">
         <h2>Hand ${v.lastHand.handNo} results</h2>
-        ${lastHandHTML(v, true)}
+        ${lastHandHTML(v, true, true)}
         <div class="modal-actions">
           <button class="btn ghost" id="skip-count">Skip counting</button>
           <button class="btn primary big" id="close-ov">On to hand ${v.lastHand.handNo + 1}</button></div></div></div>`;
@@ -1906,3 +1927,8 @@ if (!LOCAL) registerServiceWorker();
 route();
 
 preloadFaces();
+
+// Pop-up menus (🔊, 🎨) close when you click or tap anywhere outside them.
+document.addEventListener('pointerdown', (e) => {
+  for (const d of document.querySelectorAll('details.sound-menu[open]')) if (!d.contains(e.target)) d.open = false;
+});

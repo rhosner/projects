@@ -137,6 +137,8 @@ test('4-player game over HTTP, with auth checks and rematch', async () => {
   assert.equal(v.status, 'finished');
   assert.equal(v.scores[v.winner], 121);
   assert.ok(checkedOutOfTurn, 'out-of-turn check ran');
+  await call(`/api/games/${id}/chat`, { method: 'POST', body: { text: 'good game' }, token: tokens[0] });
+  await call(`/api/games/${id}/chat`, { method: 'POST', body: { text: 'again!' }, token: tokens[2] });
 
   const re1 = await call(`/api/games/${id}/rematch`, { method: 'POST', token: tokens[2] });
   const re2 = await call(`/api/games/${id}/rematch`, { method: 'POST', token: tokens[1] });
@@ -144,6 +146,8 @@ test('4-player game over HTTP, with auth checks and rematch', async () => {
   const next = await call(`/api/games/${re1.data.id}`, { token: tokens[3] });
   assert.equal(next.data.status, 'playing');
   assert.equal(next.data.you, 3, 'same seat, same token');
+  const talk = (await call(`/api/games/${re1.data.id}/chat`, { token: tokens[1] })).data.messages;
+  assert.deepEqual(talk.map((m) => [m.seat, m.text]), [[0, 'good game'], [2, 'again!'], [-1, 'New game']], 'chat carries into the rematch');
 });
 
 test('leaderboard: a finished game is credited to the player who played it', async () => {

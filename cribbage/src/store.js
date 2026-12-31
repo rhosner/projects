@@ -29,6 +29,8 @@ export function openStore(path) {
   const CHAT_KEEP = 200; // messages kept per game
   const chatAdd = db.prepare('INSERT INTO chat (game_id, seat, name, text, t) VALUES (?, ?, ?, ?, ?)');
   const chatSince = db.prepare('SELECT id, seat, name, text, t FROM chat WHERE game_id = ? AND id > ? ORDER BY id LIMIT ?');
+  const chatCopy = db.prepare(`INSERT INTO chat (game_id, seat, name, text, t)
+    SELECT ?, seat, name, text, t FROM chat WHERE game_id = ? ORDER BY id`);
   const chatPrune = db.prepare(`DELETE FROM chat WHERE game_id = ? AND id NOT IN
     (SELECT id FROM chat WHERE game_id = ? ORDER BY id DESC LIMIT ${CHAT_KEEP})`);
   const getStmt = db.prepare('SELECT data FROM games WHERE id = ?');
@@ -54,6 +56,15 @@ export function openStore(path) {
       const { lastInsertRowid } = chatAdd.run(gameId, seat, name, text, t);
       chatPrune.run(gameId, gameId);
       return { id: Number(lastInsertRowid), seat, name, text, t };
+    },
+    /**
+     * Carry a game's table talk into its rematch, then mark where the new game starts
+     * (seat -1 is the divider; the screen draws it as a line, not a message).
+     */
+    copyChat(fromId, toId) {
+      chatCopy.run(toId, fromId);
+      chatAdd.run(toId, -1, '', 'New game', Date.now());
+      chatPrune.run(toId, toId);
     },
     /** Messages after `afterId`, oldest first. */
     chatSince(gameId, afterId = 0, limit = CHAT_KEEP) {
