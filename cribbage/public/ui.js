@@ -176,7 +176,7 @@ function geometry(rows) {
 }
 
 export function boardRowsFor(el, vertical = false) {
-  if (vertical) return 4; // standing up beside the table: 4 columns of 30, start and finish at the bottom
+  if (vertical) return 2; // standing up beside the table: 2 columns of 60 per player, start and finish at the bottom
   // An empty board is hidden and measures 0, so the first draw goes by the window instead.
   return (el.clientWidth || window.innerWidth) < 640 ? 4 : 2;
 }

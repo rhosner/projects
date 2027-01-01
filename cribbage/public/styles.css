@@ -209,10 +209,13 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .bval small { font-size: 11px; font-weight: 700; margin-left: 4px; opacity: .85; }
 .board-wrap .bval { font-size: clamp(16px, 2.2vw, 22px); }
 /* Standing up beside the table (wide screens). sizeBoard() sets the board's height to the table's. */
-.main-col.vboard { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
-.main-col.vboard > * { grid-column: 1 / -1; }
-.main-col.vboard > #board { grid-column: 1; align-self: start; }
-.main-col.vboard > #table { grid-column: 2; align-self: start; }
+/* #surface only matters in cribbage, where the felt wraps the board and the table; elsewhere it's transparent. */
+#surface { display: contents; }
+#surface.on-felt { display: grid; grid-template-columns: minmax(0, 1fr); }
+#surface.on-felt > #table { display: grid; gap: 14px; align-content: start; min-width: 0; }
+#surface.on-felt > .board-wrap { box-shadow: 0 10px 22px -8px rgba(0,0,0,.75), 0 2px 3px rgba(0,0,0,.5), inset 0 1px 0 rgba(255, 230, 195, .3); }
+#surface.vboard { grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; }
+#surface.vboard > #board, #surface.vboard > #table { align-self: start; }
 .board-wrap.vertical { padding: 10px 10px 6px; }
 .board-wrap.vertical .board-row { flex-direction: column; gap: 8px; align-items: flex-start; }
 .board-wrap.vertical .board-svg { flex: none; }
@@ -329,7 +332,7 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .lobby #fill-bots { margin-bottom: 10px; }
 
 /* The play area is one card table: felt cloth inside a wooden rail, lit by a lamp above. */
-#table.on-felt {
+.on-felt {
   --rail: 14px;
   position: relative; display: grid; gap: 14px; border-radius: 34px; padding: 18px 18px 20px;
   border: var(--rail) solid transparent;
@@ -348,7 +351,7 @@ h2 { font-size: 20px; margin: 0 0 14px; }
     0 34px 70px -24px rgba(0, 0, 0, .9);
 }
 /* The rail's rounded top edge catching the light. */
-#table.on-felt::before {
+.on-felt::before {
   content: ''; position: absolute; inset: calc(var(--rail) * -1); border-radius: 34px; pointer-events: none;
   box-shadow: inset 0 1px 0 rgba(255, 230, 195, .38), inset 0 0 0 1px rgba(255, 220, 170, .08), inset 0 -2px 3px rgba(0, 0, 0, .45);
 }
@@ -364,15 +367,15 @@ h2 { font-size: 20px; margin: 0 0 14px; }
   border: 1px solid rgba(255, 240, 205, .08);
 }
 /* Player spots sit on the cloth. */
-#table.on-felt .seat, #table.on-felt .me { background: rgba(0, 0, 0, .2); border-color: rgba(255, 240, 205, .09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
-#table.on-felt .seat.turn, #table.on-felt .me.turn { border-color: color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 40px -12px var(--c); }
-#table.on-felt .status { text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 12px rgba(0, 0, 0, .5); }
-#table.on-felt { --muted: color-mix(in srgb, var(--text) 80%, transparent); }
-#table.on-felt .muted, #table.on-felt small, #table.on-felt .hint { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
-#table.on-felt .panel { background: rgba(0, 0, 0, .22); }
+.on-felt .seat, .on-felt .me { background: rgba(0, 0, 0, .2); border-color: rgba(255, 240, 205, .09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .03); }
+.on-felt .seat.turn, .on-felt .me.turn { border-color: color-mix(in srgb, var(--c) 60%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 40px -12px var(--c); }
+.on-felt .status { text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 12px rgba(0, 0, 0, .5); }
+.on-felt { --muted: color-mix(in srgb, var(--text) 80%, transparent); }
+.on-felt .muted, .on-felt small, .on-felt .hint { text-shadow: 0 1px 2px rgba(0, 0, 0, .55); }
+.on-felt .panel { background: rgba(0, 0, 0, .22); }
 @media (max-width: 760px) {
-  #table.on-felt { --rail: 9px; border-radius: 24px; padding: 10px 8px 12px; gap: 10px; }
-  #table.on-felt::before { border-radius: 24px; }
+  .on-felt { --rail: 9px; border-radius: 24px; padding: 10px 8px 12px; gap: 10px; }
+  .on-felt::before { border-radius: 24px; }
   .felt { border-radius: 20px; }
 }
 .felt-row { display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: center; }
@@ -994,11 +997,12 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .chat-divider::before, .chat-divider::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(255,255,255,.12)); }
 
 /* ---------- compact cribbage table ---------- */
-.opponents.crib .seat { display: grid; grid-template-columns: minmax(0, auto) 1fr; grid-template-areas: "head cards" "note note"; align-items: center; gap: 2px 12px; padding: 8px 12px; }
+.opponents.crib .seat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "head note cards"; align-items: center; gap: 2px 12px; padding: 8px 12px; }
 .opponents.crib .seat-head { grid-area: head; }
 .opponents.crib .seat-cards { grid-area: cards; justify-content: flex-end; min-height: 0; }
 .opponents.crib .seat-note { grid-area: note; min-height: 0; }
-.opponents.crib .seat-note:empty { display: none; }
+.opponents.crib .seat-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.opponents.crib .seat-name { flex-wrap: nowrap; white-space: nowrap; }
 .opponents.crib .avatar { width: 30px; height: 30px; font-size: 13px; }
 .opponents.crib .seat-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -1012,3 +1016,71 @@ h2 { font-size: 20px; margin: 0 0 14px; }
 .modal.results h2 { margin: 0 0 8px; }
 .board-wrap.vertical .bname { font-size: 12px; }
 .board-wrap.vertical .bval { font-size: 24px; }
+.earlier.reserve { visibility: hidden; }
+.btn.waiting:disabled { background: rgba(0, 0, 0, .25); color: var(--muted); border-color: var(--line); box-shadow: none; opacity: 1; }
+.felt .earlier { min-height: 48px; flex-direction: column; align-items: flex-start; gap: 4px; flex-wrap: nowrap; }
+.felt .earlier > div { flex-wrap: nowrap; overflow: hidden; max-width: 100%; }
+.opponents.crib .seat-cards { min-height: 38px; }
+.me .hand { min-height: calc(var(--card-w) * 1.4 + 40px); }
+/* Empty slots (banners that aren't showing) shouldn't add grid gaps above the table. */
+.main-col > div:empty:not(#table):not(#board) { display: none; }
+/* Narrow standing board: small score tags, the gain on its own line. */
+.board-wrap.vertical { padding: 8px 6px 6px; }
+.board-wrap.vertical .bscore { margin: 0 2px 0 0; padding: 4px 1px 5px; border-top-width: 3px; }
+.board-wrap.vertical .bname { font-size: 10px; }
+.board-wrap.vertical .bval { font-size: 18px; display: flex; flex-direction: column; align-items: center; }
+.board-wrap.vertical .bval small { margin: 1px 0 0; font-size: 9.5px; }
+.board-wrap.vertical .board-legend { font-size: 9.5px; }
+.board-wrap.vertical .board-legend span { white-space: nowrap; }
+/* Your name row stays one line when a Go badge or the dealer chip joins it. */
+.me-head { flex-wrap: nowrap; min-width: 0; }
+.me-head > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.me-head .pts-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- cribbage: full-width table, chat underneath, activity in a pop-up ---------- */
+.layout.split { grid-template-columns: minmax(0, 1fr); max-width: 1240px; }
+.layout.split .side-wrap { display: none; }
+.layout.split #side { max-height: none; height: 300px; position: static; }
+.layout.split #side.hidden { display: none; }
+.chat-head { padding: 12px 16px 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.log-modal { width: min(560px, 100%); display: flex; flex-direction: column; padding: 14px 14px 10px; max-height: min(80vh, 720px); }
+.log-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.log-top .tabs { flex: 1; margin: 0; }
+.log-body { overflow-y: auto; min-height: 0; flex: 1; }
+.log-body .side-body { overflow: visible; max-height: none; }
+@media (min-width: 900px) { .layout.split #surface.on-felt { --card-w: 92px; } }
+@media (min-width: 900px) { .layout.split .hand-card { --card-w: 104px; } }
+/* Your name never truncates; the points pill gives way instead. */
+.me-head > b { flex: none; overflow: visible; }
+.me-head .pts-pill { flex: 0 1 auto; }
+@media (max-width: 760px) {
+  .topbar .top-actions { gap: 6px; }
+  .topbar .icon-btn { width: 34px; height: 34px; }
+  .layout.split #device { padding: 0 10px; font-size: 12.5px; }
+}
+.dev-ico { display: none; }
+@media (max-width: 480px) {
+  #device { padding: 0; width: 34px; height: 34px; display: grid; place-items: center; }
+  #device .dev-txt { display: none; }
+  #device .dev-ico { display: inline; }
+  .topbar .btn.ghost { padding: 0 10px; }
+  /* Lying-down board on small phones: name and score on one line beside each lane. */
+  .board-wrap:not(.vertical) .bscore { flex-direction: row; align-items: center; gap: 5px; justify-content: flex-start; padding: 0 4px 0 6px; }
+  .board-wrap:not(.vertical) .bname { font-size: 10px; max-width: 34px; }
+  .board-wrap:not(.vertical) .bval { font-size: 16px; }
+  .board-wrap:not(.vertical) .board-scores { width: 76px; }
+}
+.opponents.crib .seat { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; min-width: 0; }
+.opponents.crib .seat-head { min-width: 0; }
+.opponents.crib .seat-name { min-width: 0; overflow: hidden; }
+.opponents.crib .seat-name b { overflow: hidden; text-overflow: ellipsis; }
+.opponents.crib { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+#surface.on-felt > #table { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 480px) { .layout.split ~ * #chat-jump, .game:has(.layout.split) #chat-jump { display: none; } }
+.me { min-width: 0; }
+.me > * { min-width: 0; }
+@media (max-width: 360px) {
+  .hand-card { --card-w: 52px; margin: 0 -8px; }
+  .on-felt { --rail: 7px; padding: 8px 6px 10px; }
+  .me { padding: 12px 10px 14px; }
+}

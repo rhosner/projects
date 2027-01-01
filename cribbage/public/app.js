@@ -689,12 +689,13 @@ function mountGame(id) {
           <div id="push-banner"></div>
           <div id="over-bar"></div>
           <div class="scores" id="scores"></div>
-          <div class="board-wrap" id="board"></div>
-          <div id="table"><div class="loading"><div class="spinner"></div></div></div>
+          <div id="surface"><div class="board-wrap" id="board"></div>
+          <div id="table"><div class="loading"><div class="spinner"></div></div></div></div>
         </section>
         <div class="side-wrap"><aside class="side-col panel" id="side"></aside></div>
       </main>
       <div id="overlay"></div>
+      <div id="log-modal"></div>
     </div>`;
 
   let reqSeq = 0;
@@ -975,7 +976,7 @@ function mountGame(id) {
       if (isTruco(v)) renderScores(v);
       else $('#scores').innerHTML = '';
       $('#board').innerHTML = '';
-      $('.main-col').classList.remove('vboard');
+      $('#surface').classList.remove('vboard', 'on-felt');
       G.boardSides = 0;
     } else {
       $('#scores').innerHTML = '';
@@ -989,7 +990,10 @@ function mountGame(id) {
       : v.type === 'wizard' ? wizardTableHTML(v, G)
       : tableHTML(v);
     $('#table').innerHTML = table;
-    $('#table').classList.toggle('on-felt', v.status !== 'lobby'); // the whole play area is one card table
+    // The whole play area is one card table. In cribbage the board sits on it too, so the felt wraps both.
+    const felt = v.status !== 'lobby';
+    $('#surface').classList.toggle('on-felt', felt && crib);
+    $('#table').classList.toggle('on-felt', felt && !crib);
     animatePlays(before, G.animView, v);
     if (crib) animateTable(before, G.animView, v);
     G.animView = v;
@@ -1201,11 +1205,12 @@ function mountGame(id) {
       <div class="top-meta">${meta}</div>
       <div class="top-actions">
         ${v.you !== null ? `<button class="icon-btn chat-btn" id="chat-jump" title="Chat">💬${G.unread ? `<span class="unread">${G.unread}</span>` : ''}</button>` : ''}
+        ${splitLayout(v) ? '<button class="icon-btn" id="log-open" title="Activity and last hand" aria-label="Activity and last hand">📜</button>' : ''}
         <button class="icon-btn" id="help" title="How to play" aria-label="How to play">?</button>
         ${soundMenuHTML()}
         ${showBell ? `<button class="icon-btn ${notifOn ? 'bell-on' : ''}" id="notif" title="${notifOn ? 'Notifications on (tap to turn off)' : 'Turn on notifications'}" aria-pressed="${notifOn}">${notifOn ? '🔔' : '🔕'}</button>` : ''}
         ${LOCAL ? '<span class="pill">Demo · runs in your browser</span>' : '<button class="btn ghost" id="invite">Invite</button>'}
-        ${v.you !== null && !LOCAL ? `<button class="btn ghost" id="device" title="Open this game as you on another device">Other device</button>` : ''}
+        ${v.you !== null && !LOCAL ? `<button class="btn ghost" id="device" title="Open this game as you on another device" aria-label="Other device"><span class="dev-ico" aria-hidden="true">📱</span><span class="dev-txt">Other device</span></button>` : ''}
       </div>`;
     $('#help').onclick = () => {
       openHelp(G.view);
@@ -1224,6 +1229,8 @@ function mountGame(id) {
     if (n) {
       n.onclick = () => (pushOn() ? disablePush() : enablePush());
     }
+    const lo = $('#log-open');
+    if (lo) lo.onclick = () => { G.logOpen = true; renderLog(G.view); };
     const cj = $('#chat-jump');
     if (cj) {
       cj.onclick = () => {
@@ -1270,7 +1277,7 @@ function mountGame(id) {
   }
 
   // On wide screens the board stands up beside the table, as tall as it.
-  const boardVertical = () => window.matchMedia('(min-width: 1081px)').matches;
+  const boardVertical = () => window.matchMedia('(min-width: 900px)').matches;
   function sizeBoard() {
     const el = $('#board');
     const svg = el.querySelector('.board-svg');
@@ -1282,14 +1289,24 @@ function mountGame(id) {
     svg.style.width = `${w}px`;
     el.querySelector('.board-scores').style.width = `${w}px`;
   }
-  const tableWatch = new ResizeObserver(() => sizeBoard());
+  // Beside the game, the activity panel starts level with the table, not with any banners above it.
+  function alignSide() {
+    const wrap = $('.side-wrap');
+    const table = $('#table');
+    if (!wrap || !table) return;
+    const wide = window.matchMedia('(min-width: 1081px)').matches;
+    const off = wide ? Math.max(0, Math.round(table.getBoundingClientRect().top - $('.main-col').getBoundingClientRect().top)) : 0;
+    wrap.style.marginTop = off ? `${off}px` : '';
+  }
+  const tableWatch = new ResizeObserver(() => { sizeBoard(); alignSide(); });
+  tableWatch.observe($('.main-col'));
 
   function renderBoard(v) {
     const el = $('#board');
     const sides = v.scores.length;
     const vertical = boardVertical();
     const rows = boardRowsFor(el, vertical);
-    $('.main-col').classList.toggle('vboard', vertical);
+    $('#surface').classList.toggle('vboard', vertical);
     if (G.boardSides !== sides || G.boardRows !== rows || G.boardVert !== vertical) {
       mountBoard(el, sides, rows, vertical);
       G.boardSides = sides;
@@ -1457,6 +1474,7 @@ function mountGame(id) {
           .map((h) => `${miniCard(h.card, `style="--c:${SIDE_COLORS[v.players[h.seat].side]}"`)}${h.reset ? '<i class="sep"></i>' : ''}`)
           .join('')}</div></div>`;
       }
+      else earlier = '<div class="earlier reserve" aria-hidden="true"><span class="muted small">Earlier this hand</span><div>—</div></div>'; // holds the row's space
     } else {
       G.lastAnimatedPile = [];
     }
@@ -1524,8 +1542,15 @@ function mountGame(id) {
       action = `<button class="btn primary big" id="do-play" ${G.selected.length !== 1 || G.busy ? 'disabled' : ''}>
         ${G.selected.length === 1 ? `Play ${cardText(G.selected[0])}` : 'Tap a card to play'}</button>
         ${v.handNo <= 2 ? '<small class="hint">Double-tap to play instantly</small>' : ''}`;
+    } else if (v.phase === 'pegging' && v.status === 'playing') {
+      // Same shape as your-turn controls, so the table doesn't change height between turns.
+      const up = v.players.find((p) => p.isTurn);
+      const who = up ? `${esc(up.name)}’s turn` : 'Waiting…';
+      action = `<button class="btn primary big waiting" disabled>${who}</button>
+        ${v.handNo <= 2 ? '<small class="hint" style="visibility:hidden">Double-tap to play instantly</small>' : ''}`;
     }
-    const keptNote = v.phase === 'pegging' && v.kept && v.hand.length < v.kept.length ? `<div class="kept">Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
+    const keptNote = v.phase === 'pegging' && v.kept
+      ? `<div class="kept" ${v.hand.length < v.kept.length ? '' : 'style="visibility:hidden" aria-hidden="true"'}>Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
 
     // Your hand's points: as you pick crib cards, then before and after the cut.
     let pts = '';
@@ -1628,9 +1653,22 @@ function mountGame(id) {
   }
 
   /** Redraw the sidebar without losing a half-typed chat message. */
+  // Cribbage: the table gets the full width, chat sits under it, and activity / last hand open in a pop-up.
+  const splitLayout = (v) => isCribbage(v) && v.status !== 'lobby';
   function renderSide(v) {
     const typing = document.activeElement?.id === 'chat-input';
-    $('#side').innerHTML = sideHTML(v);
+    const split = splitLayout(v);
+    $('.layout').classList.toggle('split', split);
+    if (split) {
+      if ($('#side').parentElement !== $('.main-col')) $('.main-col').append($('#side'));
+      G.tab = 'chat';
+      $('#side').classList.toggle('hidden', v.you === null);
+      $('#side').innerHTML = v.you === null ? '' : `<div class="chat-head">Chat</div>${chatHTML(v)}`;
+      renderLog(v);
+    } else {
+      if ($('#side').parentElement !== $('.side-wrap')) $('.side-wrap').append($('#side'));
+      $('#side').innerHTML = sideHTML(v);
+    }
     for (const t of app.querySelectorAll('[data-tab]')) {
       t.onclick = () => {
         G.tab = t.dataset.tab;
@@ -1698,6 +1736,41 @@ function mountGame(id) {
       }
     } catch { /* try again on the next update */ }
   }
+
+  function activityHTML(v) {
+    let hand = null;
+    const items = [...v.log].reverse().map((e) => {
+      const sep = e.hand !== hand ? (hand = e.hand, `<li class="log-sep">${e.hand ? `${v.type === 'wizard' ? 'Round' : 'Hand'} ${e.hand}` : 'Setup'}</li>`) : '';
+      const color = e.seat != null && v.players[e.seat] ? SIDE_COLORS[v.players[e.seat].side] : 'transparent';
+      return `${sep}<li class="log-item ${e.kind ? `k-${e.kind}` : ''}" style="--c:${color}"><span>${esc(e.text)}</span>${e.points ? `<b class="log-pts">+${e.points}</b>` : ''}</li>`;
+    });
+    return `<ul class="side-body log">${items.join('')}</ul>`;
+  }
+
+  /** The 📜 pop-up: activity log and last hand, opened from the top bar. */
+  function renderLog(v) {
+    const el = $('#log-modal');
+    if (!G.logOpen || !v || !splitLayout(v)) {
+      el.innerHTML = '';
+      return;
+    }
+    const tab = G.logTab === 'last' && v.lastHand ? 'last' : 'activity';
+    const scroller = el.querySelector('.log-body');
+    const keep = scroller ? scroller.scrollTop : 0;
+    el.innerHTML = `<div class="modal-bg" id="log-bg"><div class="modal panel log-modal" role="dialog" aria-label="Activity">
+      <div class="log-top"><div class="tabs"><button data-log-tab="activity" class="${tab === 'activity' ? 'on' : ''}">Activity</button>
+        <button data-log-tab="last" class="${tab === 'last' ? 'on' : ''}" ${v.lastHand ? '' : 'disabled'}>Last hand</button></div>
+        <button class="icon-btn" id="log-close" aria-label="Close">✕</button></div>
+      <div class="log-body">${tab === 'last' ? `<div class="side-body">${lastHandHTML(v)}</div>` : activityHTML(v)}</div></div></div>`;
+    el.querySelector('.log-body').scrollTop = keep;
+    const close = () => { G.logOpen = false; renderLog(G.view); };
+    $('#log-close').onclick = close;
+    $('#log-bg').onclick = (e) => e.target.id === 'log-bg' && close();
+    for (const b of el.querySelectorAll('[data-log-tab]')) b.onclick = () => { G.logTab = b.dataset.logTab; renderLog(G.view); };
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && G.logOpen) { G.logOpen = false; renderLog(G.view); }
+  });
 
   function sideHTML(v) {
     const canChat = v.you !== null;
@@ -1899,6 +1972,8 @@ function mountGame(id) {
   }
   connect();
   refresh();
+  tableWatch.observe($('#table'));
+  window.addEventListener('resize', alignSide);
   const poll = setInterval(refresh, 30_000); // safety net if the event stream drops silently
   const timerTick = setInterval(() => tickTimers(G.view, G.clockOffset), 250);
   const onVis = () => {
