@@ -692,7 +692,7 @@ function mountGame(id) {
           <div class="board-wrap" id="board"></div>
           <div id="table"><div class="loading"><div class="spinner"></div></div></div>
         </section>
-        <div class="side-wrap"><div id="board-dock"></div><aside class="side-col panel" id="side"></aside></div>
+        <div class="side-wrap"><aside class="side-col panel" id="side"></aside></div>
       </main>
       <div id="overlay"></div>
     </div>`;
@@ -975,6 +975,7 @@ function mountGame(id) {
       if (isTruco(v)) renderScores(v);
       else $('#scores').innerHTML = '';
       $('#board').innerHTML = '';
+      $('.main-col').classList.remove('vboard');
       G.boardSides = 0;
     } else {
       $('#scores').innerHTML = '';
@@ -1268,29 +1269,36 @@ function mountGame(id) {
     }).join('');
   }
 
-  /** On wide screens the board sits above the activity panel, where there's room to spare. */
-  function placeBoard() {
+  // On wide screens the board stands up beside the table, as tall as it.
+  const boardVertical = () => window.matchMedia('(min-width: 1081px)').matches;
+  function sizeBoard() {
     const el = $('#board');
-    const dock = $('#board-dock');
-    const wide = window.matchMedia('(min-width: 1081px)').matches && !$('#side').classList.contains('hidden');
-    const target = wide ? dock : $('.main-col');
-    if (el.parentElement === target) return;
-    if (wide) dock.append(el);
-    else $('.main-col').insertBefore(el, $('#table'));
-    G.boardRows = 0; // new width: redraw
+    const svg = el.querySelector('.board-svg');
+    if (!svg || !el.classList.contains('vertical')) return;
+    const other = el.querySelector('.board-scores').offsetHeight + el.querySelector('.board-legend').offsetHeight + 20;
+    const hgt = Math.max(320, $('#table').offsetHeight - other);
+    const w = Math.round(hgt * el._aspect);
+    svg.style.height = `${hgt}px`;
+    svg.style.width = `${w}px`;
+    el.querySelector('.board-scores').style.width = `${w}px`;
   }
+  const tableWatch = new ResizeObserver(() => sizeBoard());
 
   function renderBoard(v) {
-    placeBoard();
     const el = $('#board');
     const sides = v.scores.length;
-    const rows = boardRowsFor(el);
-    if (G.boardSides !== sides || G.boardRows !== rows) {
-      mountBoard(el, sides, rows);
+    const vertical = boardVertical();
+    const rows = boardRowsFor(el, vertical);
+    $('.main-col').classList.toggle('vboard', vertical);
+    if (G.boardSides !== sides || G.boardRows !== rows || G.boardVert !== vertical) {
+      mountBoard(el, sides, rows, vertical);
       G.boardSides = sides;
       G.boardRows = rows;
+      G.boardVert = vertical;
+      tableWatch.observe($('#table'));
       el.getBoundingClientRect(); // commit start positions before animating
     }
+    sizeBoard();
     updateBoard(el, v.scores, v.prevScores);
     updateBoardScores(el, {
       names: v.scores.map((_, s) => sideLabel(v, s)),
