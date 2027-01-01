@@ -257,7 +257,7 @@ export function updateBoardScores(el, { names, scores, prevScores, mine = null, 
     const lane = Number(tag.dataset.lane);
     const delta = scores[lane] - prevScores[lane];
     tag.className = `bscore${lane === mine ? ' mine' : ''}${lane === winner ? ' winner' : ''}`;
-    tag.innerHTML = `<span class="bname">${esc(names[lane])}</span><span class="bval">${scores[lane]}${showDelta && delta > 0 ? `<small>+${delta}</small>` : ''}</span>`;
+    tag.innerHTML = `<span class="bname">${esc(names[lane])}</span><span class="bval">${scores[lane]}<small>${showDelta && delta > 0 ? `+${delta}` : ''}</small></span>`;
   }
 }
 

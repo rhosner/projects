@@ -791,9 +791,14 @@ function mountGame(id) {
     }
     calloutBusy = true;
     const col = layer.parentElement.getBoundingClientRect();
-    const r = felt.getBoundingClientRect();
-    // Centered on the felt's top edge, so the pile (and the 31 on it) stays visible.
-    layer.style.top = `${r.top - col.top}px`;
+    // Centered on the status line ("Your play. The count is 12"), in the middle of the table and
+    // clear of the pile; falls back to the felt's top edge where there's no status line.
+    const status = $('#table .status');
+    const r = status ? status.getBoundingClientRect() : felt.getBoundingClientRect();
+    layer.style.top = `${Math.round(status ? r.top + r.height / 2 - col.top : r.top - col.top)}px`;
+    const t = $('#table').getBoundingClientRect();
+    layer.style.left = `${Math.round(t.left - col.left)}px`;
+    layer.style.right = `${Math.round(col.right - t.right)}px`;
     const el = document.createElement('div');
     el.className = `callout ${c.big ? 'big' : ''}`;
     el.style.setProperty('--c', c.color);
@@ -1283,7 +1288,11 @@ function mountGame(id) {
     const svg = el.querySelector('.board-svg');
     if (!svg || !el.classList.contains('vertical')) return;
     const other = el.querySelector('.board-scores').offsetHeight + el.querySelector('.board-legend').offsetHeight + 20;
-    const hgt = Math.max(320, $('#table').offsetHeight - other);
+    let hgt = Math.max(320, $('#table').offsetHeight - other);
+    // Small changes in the table (a label growing a few pixels) shouldn't make the board jump.
+    const cur = parseFloat(svg.style.height) || 0;
+    if (cur && Math.abs(cur - hgt) < 24 && G.boardSizedFor === G.boardKey) hgt = cur;
+    G.boardSizedFor = G.boardKey;
     const w = Math.round(hgt * el._aspect);
     svg.style.height = `${hgt}px`;
     svg.style.width = `${w}px`;
@@ -1298,10 +1307,19 @@ function mountGame(id) {
     const off = wide ? Math.max(0, Math.round(table.getBoundingClientRect().top - $('.main-col').getBoundingClientRect().top)) : 0;
     wrap.style.marginTop = off ? `${off}px` : '';
   }
-  const tableWatch = new ResizeObserver(() => { sizeBoard(); alignSide(); });
+  // Chat under the cribbage table: as tall as the window has room for, so the message box stays on screen.
+  function fitChat() {
+    const side = $('#side');
+    if (!side || !$('.layout')?.classList.contains('split')) { if (side) side.style.height = ''; return; }
+    const top = side.getBoundingClientRect().top + window.scrollY;
+    const room = window.innerHeight - top - 16;
+    side.style.height = `${Math.max(130, Math.min(300, room))}px`;
+  }
+  const tableWatch = new ResizeObserver(() => { sizeBoard(); alignSide(); fitChat(); });
   tableWatch.observe($('.main-col'));
 
   function renderBoard(v) {
+    G.boardKey = `${v.handNo}`; // a new hand may resize the board freely
     const el = $('#board');
     const sides = v.scores.length;
     const vertical = boardVertical();
@@ -1477,6 +1495,8 @@ function mountGame(id) {
       else earlier = '<div class="earlier reserve" aria-hidden="true"><span class="muted small">Earlier this hand</span><div>—</div></div>'; // holds the row's space
     } else {
       G.lastAnimatedPile = [];
+      // While picking crib cards, hold the row pegging will use, so the table keeps one height all hand.
+      if (v.phase === 'discard' && v.status === 'playing') earlier = '<div class="earlier reserve" aria-hidden="true"><span class="muted small">Earlier this hand</span><div>—</div></div>';
     }
 
     const cribOwner = v.dealer === v.you ? 'Your crib' : `${esc(v.players[v.dealer].name)}’s crib`;
@@ -1534,10 +1554,13 @@ function mountGame(id) {
     }).join('');
 
     let action = '';
+    const hintGap = v.handNo <= 2 ? '<small class="hint" style="visibility:hidden">Double-tap to play instantly</small>' : '';
     if (canDiscard) {
       const k = v.discardCount;
       action = `<button class="btn primary big" id="do-discard" ${G.selected.length !== k || G.busy ? 'disabled' : ''}>
-        ${G.selected.length === k ? `Send ${G.selected.map(cardText).join(' ')} to the crib` : `Select ${k - G.selected.length} more`}</button>`;
+        ${G.selected.length === k ? `Send ${G.selected.map(cardText).join(' ')} to the crib` : `Select ${k - G.selected.length} more`}</button>${hintGap}`;
+    } else if (v.phase === 'discard' && v.status === 'playing') {
+      action = `<button class="btn primary big waiting" disabled>Waiting for the others…</button>${hintGap}`;
     } else if (canPlay) {
       action = `<button class="btn primary big" id="do-play" ${G.selected.length !== 1 || G.busy ? 'disabled' : ''}>
         ${G.selected.length === 1 ? `Play ${cardText(G.selected[0])}` : 'Tap a card to play'}</button>
@@ -1550,7 +1573,9 @@ function mountGame(id) {
         ${v.handNo <= 2 ? '<small class="hint" style="visibility:hidden">Double-tap to play instantly</small>' : ''}`;
     }
     const keptNote = v.phase === 'pegging' && v.kept
-      ? `<div class="kept" ${v.hand.length < v.kept.length ? '' : 'style="visibility:hidden" aria-hidden="true"'}>Your hand for the show: ${miniCards(sortCards(v.kept))}</div>` : '';
+      ? `<div class="kept" ${v.hand.length < v.kept.length ? '' : 'style="visibility:hidden" aria-hidden="true"'}>Your hand for the show: ${miniCards(sortCards(v.kept))}</div>`
+      : v.phase === 'discard' && v.status === 'playing' && v.hand.length
+        ? `<div class="kept" style="visibility:hidden" aria-hidden="true">Your hand for the show: ${miniCards(sortCards(v.hand).slice(0, 4))}</div>` : '';
 
     // Your hand's points: as you pick crib cards, then before and after the cut.
     let pts = '';
@@ -1664,6 +1689,7 @@ function mountGame(id) {
       G.tab = 'chat';
       $('#side').classList.toggle('hidden', v.you === null);
       $('#side').innerHTML = v.you === null ? '' : `<div class="chat-head">Chat</div>${chatHTML(v)}`;
+      fitChat();
       renderLog(v);
     } else {
       if ($('#side').parentElement !== $('.side-wrap')) $('.side-wrap').append($('#side'));
@@ -1973,7 +1999,7 @@ function mountGame(id) {
   connect();
   refresh();
   tableWatch.observe($('#table'));
-  window.addEventListener('resize', alignSide);
+  window.addEventListener('resize', () => { alignSide(); fitChat(); });
   const poll = setInterval(refresh, 30_000); // safety net if the event stream drops silently
   const timerTick = setInterval(() => tickTimers(G.view, G.clockOffset), 250);
   const onVis = () => {

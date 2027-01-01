@@ -1084,3 +1084,27 @@ h2 { font-size: 20px; margin: 0 0 14px; }
   .on-felt { --rail: 7px; padding: 8px 6px 10px; }
   .me { padding: 12px 10px 14px; }
 }
+.me-head { height: 36px; }
+.me-head .pts-pill { line-height: 1.2; }
+.me-head .pts-pill b { line-height: 1; }
+/* Chat under the cribbage table: compact, one row for reactions and the message box on wide screens. */
+.layout.split #side { height: 220px; }
+.layout.split .chat-head { padding: 8px 14px 0; font-size: 11px; }
+.layout.split .side-body.chat { padding: 6px 14px 8px; }
+@media (min-width: 761px) {
+  .layout.split .chat-compose { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 8px 10px; }
+  .layout.split .chat-form input { padding: 8px 12px; }
+}
+.felt .earlier { height: 48px; min-height: 0; overflow: hidden; }
+/* Big cards on tall screens, smaller on short ones, so table + chat fit the window. */
+@media (min-width: 900px) { .layout.split .hand-card { --card-w: clamp(74px, calc((100vh - 560px) / 4.5), 104px); } }
+.board-wrap.vertical .bval small { min-height: 1.1em; display: block; }
+.board-wrap:not(.vertical) .bval small:empty { display: none; }
+@media (min-width: 900px) {
+  .layout.split #surface.on-felt { --card-w: clamp(62px, calc((100vh - 560px) / 5.5), 92px); }
+  .layout.split .hand-card { --card-w: clamp(72px, calc((100vh - 600px) / 4.5), 104px); }
+  .layout.split .me { gap: 10px; padding-top: 12px; padding-bottom: 12px; }
+  .layout.split .felt .earlier { margin-top: 8px; }
+  .layout.split .hand { padding-top: 14px; }
+}
+.layout.split { padding-bottom: 12px; }
