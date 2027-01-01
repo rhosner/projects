@@ -175,19 +175,30 @@ function geometry(rows) {
   return { rows, perRow, laneH, width, holeXY };
 }
 
-export function boardRowsFor(el) {
+export function boardRowsFor(el, vertical = false) {
+  if (vertical) return 4; // standing up beside the table: 4 columns of 30, start and finish at the bottom
   // An empty board is hidden and measures 0, so the first draw goes by the window instead.
-  if (el.closest('#board-dock')) return 4; // the narrow side column
   return (el.clientWidth || window.innerWidth) < 640 ? 4 : 2;
 }
 
-export function mountBoard(el, sides, rows = 2) {
-  const g = geometry(rows);
-  const h = TOP + sides * (g.laneH + 8) + 4;
+/**
+ * Draw the board. Lying down (phones), lanes are stacked rows read left to right.
+ * Standing up (`vertical`), the same layout is turned so pegs start at the bottom
+ * and climb, lanes side by side, with the scores above.
+ */
+export function mountBoard(el, sides, rows = 2, vertical = false) {
+  const g0 = geometry(rows);
+  const h = TOP + sides * (g0.laneH + 8) + 4;
+  const W = g0.width;
+  // Turning: board x becomes height (from the bottom), board y becomes across.
+  const tf = vertical ? (x, y) => [y, W - x] : (x, y) => [x, y];
+  const g = { ...g0, holeXY: (s, l) => tf(...g0.holeXY(s, l)) };
+  const rect = (x, y, w, hh) => (vertical ? { x: y, y: W - x - w, w: hh, h: w } : { x, y, w, h: hh });
   let svg = '';
   for (let lane = 0; lane < sides; lane++) {
-    const [, y] = g.holeXY(1, lane);
-    svg += `<rect class="lane" x="${PAD_L - 38}" y="${y - 11}" width="${g.width - PAD_L + 30}" height="${(rows - 1) * ROW_GAP + 22}" rx="12" style="--c:${SIDE_COLORS[lane]}"/>`;
+    const [, y] = g0.holeXY(1, lane);
+    const r = rect(PAD_L - 38, y - 11, W - PAD_L + 30, (rows - 1) * ROW_GAP + 22);
+    svg += `<rect class="lane" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="12" style="--c:${SIDE_COLORS[lane]}"/>`;
     for (let s = 1; s <= 120; s++) {
       const [x, yy] = g.holeXY(s, lane);
       svg += `<circle class="hole${s % 5 === 0 ? ' fifth' : ''}" cx="${x}" cy="${yy}" r="2.4"/>`;
@@ -201,11 +212,14 @@ export function mountBoard(el, sides, rows = 2) {
   // falls on a turn at the end of a row, it becomes a short bar across the bend.
   for (let lane = 0; lane < sides; lane++) {
     for (const [a, cls] of [[90, 'skunk'], [60, 'skunk dbl']]) {
-      const [x1, y1] = g.holeXY(a, lane);
-      const [x2, y2] = g.holeXY(a + 1, lane);
-      const line = y1 === y2
+      const [x1, y1] = g0.holeXY(a, lane);
+      const [x2, y2] = g0.holeXY(a + 1, lane);
+      const l0 = y1 === y2
         ? { x1: (x1 + x2) / 2, x2: (x1 + x2) / 2, y1: y1 - 7, y2: y1 + 7 }
         : { x1: x1 - 7, x2: x1 + 7, y1: (y1 + y2) / 2, y2: (y1 + y2) / 2 };
+      const [ax, ay] = tf(l0.x1, l0.y1);
+      const [bx, by] = tf(l0.x2, l0.y2);
+      const line = { x1: ax, y1: ay, x2: bx, y2: by };
       svg += `<line class="${cls}" x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}"><title>${a === 90 ? 'Skunk line (91)' : 'Double skunk line (61)'}</title></line>`;
     }
   }
@@ -213,7 +227,8 @@ export function mountBoard(el, sides, rows = 2) {
   for (let m = 15; m <= 120; m += 15) {
     const row = Math.floor((m - 1) / g.perRow);
     if (row !== 0) continue;
-    svg += `<text class="mark" x="${g.holeXY(m, 0)[0]}" y="${TOP - 5}">${m}</text>`;
+    const [mx, my] = tf(g0.holeXY(m, 0)[0], TOP - 5);
+    svg += `<text class="mark" x="${vertical ? mx - 2 : mx}" y="${vertical ? my + 3 : my}">${m}</text>`;
   }
   for (let lane = 0; lane < sides; lane++) {
     svg += `<g class="peg back" data-lane="${lane}" data-p="back" style="--c:${SIDE_COLORS[lane]}"><circle class="body" r="4.4"/><circle class="shine" r="4.4"/></g>`;
@@ -224,12 +239,16 @@ export function mountBoard(el, sides, rows = 2) {
     <radialGradient id="hole-shade" cx="50%" cy="38%" r="60%"><stop offset="0" stop-color="#050201"/><stop offset=".7" stop-color="#140904"/><stop offset="1" stop-color="#3a2210"/></radialGradient>
     <radialGradient id="peg-shine" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".35" stop-color="#fff" stop-opacity=".18"/><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>
   </defs>`;
-  // Scores sit beside their lanes: flex weights in board units line each tag up with its lane.
-  const tags = Array.from({ length: sides }, (_, lane) => `<div class="bscore" data-lane="${lane}" style="flex-grow:${g.laneH + 8};--c:${SIDE_COLORS[lane]}"></div>`).join('');
+  // Scores sit beside their lanes (above them when standing up): flex weights in board units line each tag up with its lane.
+  const tags = Array.from({ length: sides }, (_, lane) => `<div class="bscore" data-lane="${lane}" style="flex-grow:${g0.laneH + 8};--c:${SIDE_COLORS[lane]}"></div>`).join('');
+  const vb = vertical ? `0 0 ${h} ${W}` : `0 0 ${W} ${h}`;
+  el.classList.toggle('vertical', vertical);
   el.innerHTML = `<div class="board-row"><div class="board-scores"><i style="flex-grow:${TOP - 5}"></i>${tags}<i style="flex-grow:9"></i></div>
-    <svg viewBox="0 0 ${g.width} ${h}" class="board-svg" role="img" aria-label="Cribbage board">${defs}${svg}</svg></div>
-    <div class="board-legend"><span><i class="sk"></i>Skunk: under 91</span><span><i class="sk dbl"></i>Double: under 61</span></div>`;
-  el._holeXY = g.holeXY;
+    <svg viewBox="${vb}" class="board-svg" role="img" aria-label="Cribbage board">${defs}${svg}</svg></div>
+    <div class="board-legend"><span><i class="sk"></i>${vertical ? 'Skunk 91' : 'Skunk: under 91'}</span><span><i class="sk dbl"></i>${vertical ? 'Double 61' : 'Double: under 61'}</span></div>`;
+  el._raw = g0.holeXY;
+  el._tf = tf;
+  el._aspect = vertical ? h / W : W / h;
 }
 
 /** Name, score and last gain for each lane, beside the lane. `names[lane]`; `mine`/`winner` are lane numbers or null. */
@@ -243,13 +262,13 @@ export function updateBoardScores(el, { names, scores, prevScores, mine = null, 
 }
 
 export function updateBoard(el, scores, prevScores) {
-  const holeXY = el._holeXY;
   for (const peg of el.querySelectorAll('.peg')) {
     const lane = Number(peg.dataset.lane);
     const front = peg.dataset.p === 'front';
     const score = front ? scores[lane] : prevScores[lane] === scores[lane] ? 0 : prevScores[lane];
-    let [x, y] = holeXY(score, lane);
+    let [x, y] = el._raw(score, lane);
     if (score === 0 && !front) x -= 11; // both pegs wait side by side at the start
+    [x, y] = el._tf(x, y);
     peg.style.transform = `translate(${x}px, ${y}px)`;
   }
   const labels = el.querySelectorAll('.peg.front');
