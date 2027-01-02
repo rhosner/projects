@@ -1108,3 +1108,22 @@ h2 { font-size: 20px; margin: 0 0 14px; }
   .layout.split .hand { padding-top: 14px; }
 }
 .layout.split { padding-bottom: 12px; }
+/* Any hand fits its width: cards overlap more as the hand grows (9 Wizard cards on a phone, say).
+   The margin is the usual overlap, or tighter when n cards wouldn't fit. */
+.hand { container-type: inline-size; }
+.hand:not(.wz-crowded) > .hand-card {
+  --fit: calc((100cqw - 28px - var(--n) * var(--card-w)) / (2 * var(--n)));
+  margin-left: min(-6px, var(--fit)); margin-right: min(-6px, var(--fit));
+}
+@media (min-width: 761px) { .hand:not(.wz-crowded) > .hand-card { margin-left: min(-9px, var(--fit)); margin-right: min(-9px, var(--fit)); } }
+.wz-score { position: relative; }
+.wz-gain {
+  display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; vertical-align: 1px;
+  font-size: 12px; font-weight: 800; line-height: 1.3; color: #03140c; box-shadow: 0 4px 12px -2px rgba(0,0,0,.5);
+}
+.wz-gain.up { background: #4ade80; }
+.wz-gain.down { background: #f87171; color: #2a0606; }
+.wz-gain.pop { animation: pop .5s .15s cubic-bezier(.3, 1.8, .5, 1) both; }
+.wz-score { white-space: nowrap; }
+@media (max-width: 480px) { .wz-gain { font-size: 11px; padding: 1px 6px; margin-left: 4px; } }
+.me-head:has(.wz-score) { flex-wrap: wrap; height: auto; row-gap: 6px; }

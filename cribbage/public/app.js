@@ -756,6 +756,11 @@ function mountGame(id) {
       if (e.kind === 'poker-win') later(() => sfx.score(4));
       // In Hold'em only the big moments get a callout (not every check and fold).
       const loud = v.type !== 'holdem' || ['poker-raise', 'poker-win', 'poker-out'].includes(e.kind) || e.calls?.some((c) => c.label.startsWith('All in'));
+      // Wizard's round scores show as bubbles beside each score instead of a callout over the table.
+      if (v.type === 'wizard' && (e.kind === 'made' || e.kind === 'missed')) {
+        if (e.seat === v.you) later(() => (e.kind === 'made' ? sfx.score(e.points) : sfx.card()));
+        continue;
+      }
       if (e.calls?.length && who && loud) {
         const is31 = !isTruco(v) && e.calls.some((c) => c.label.startsWith('31'));
         const isGo = e.kind === 'go' || e.kind === 'knock'; // a knock is a knock on the table
