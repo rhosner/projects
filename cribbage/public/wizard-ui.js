@@ -65,6 +65,19 @@ export function wizardStatus(v) {
   return v.phase === 'trump' ? `${esc(t.name)} is picking trump` : v.phase === 'bid' ? `Waiting for ${esc(t.name)} to bid` : `Waiting for ${esc(t.name)}`;
 }
 
+// After a round, each player's gain or loss pops up beside their score, like cribbage's "+3" bubbles.
+let poppedRound = null;
+function gainBubble(v, seat) {
+  const lr = v.phase === 'roundover' ? v.lastRound : null;
+  if (!lr || lr.deltas?.[seat] == null) return '';
+  const d = lr.deltas[seat];
+  const fresh = poppedRound !== lr.round;
+  return `<span class="wz-gain ${d > 0 ? 'up' : 'down'} ${fresh ? 'pop' : ''}">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>`;
+}
+export function markGainsShown(v) {
+  if (v.phase === 'roundover' && v.lastRound) poppedRound = v.lastRound.round;
+}
+
 function seatHTML(v, p) {
   const c = seatColor(p.seat);
   const tags = [];
@@ -72,7 +85,7 @@ function seatHTML(v, p) {
   if (v.status === 'finished') tags.push(`<span class="blind-tag">${ordinal(p.place)}</span>`);
   return `<div class="seat pk-seat ${p.isTurn ? 'turn' : ''} ${v.winners?.includes(p.seat) ? 'winner' : ''}" data-seat="${p.seat}" style="--c:${c}">
     <div class="seat-head"><span class="avatar" style="--c:${c}">${esc(p.name[0].toUpperCase())}</span>
-      <div class="seat-name"><b>${esc(p.name)}${p.bot ? ' <span class="bot-tag">BOT</span>' : ''}</b><span class="wz-score">${p.score} pts</span></div>
+      <div class="seat-name"><b>${esc(p.name)}${p.bot ? ' <span class="bot-tag">BOT</span>' : ''}</b><span class="wz-score">${p.score} pts${gainBubble(v, p.seat)}</span></div>
       <div class="pk-tags">${tags.join('')}</div></div>
     <div class="pk-cards">${Array.from({ length: Math.min(p.cardCount, 5) }, () => backHTML('xs')).join('')}${p.cardCount > 5 ? `<span class="muted small wz-count">${p.cardCount} cards</span>` : ''}</div>
     <div class="seat-note">${v.status === 'playing' ? bidLine(p) : ''}</div>
@@ -159,7 +172,7 @@ function meHTML(v, G) {
     ? `<span class="pts-pill">Bid <b>${me.bid}</b> · Won <b>${me.won}</b>${me.won < me.bid ? ` · need ${me.bid - me.won}` : me.won > me.bid ? ' · over' : ' · on target'}</span>`
     : '';
   return `<div class="me ${v.yourTurn ? 'turn' : ''}" style="--c:${c}">
-    <div class="me-head"><span class="avatar" style="--c:${c}">${esc(me.name[0].toUpperCase())}</span><b>${esc(me.name)}</b><span class="wz-score">${me.score} pts</span>
+    <div class="me-head"><span class="avatar" style="--c:${c}">${esc(me.name[0].toUpperCase())}</span><b>${esc(me.name)}</b><span class="wz-score">${me.score} pts${gainBubble(v, me.seat)}</span>
       <div class="pk-tags">${pill}${v.dealer === v.you ? '<span class="dealer" title="Dealer">D</span>' : ''}</div></div>
     <div class="hand ${deal ? 'deal' : ''} ${v.hand.length > 9 ? 'wz-crowded' : ''}">${cards || `<span class="muted">${v.status === 'finished' ? `You finished ${ordinal(me.place)}` : 'No cards in hand'}</span>`}</div>
     ${actions}
@@ -168,6 +181,7 @@ function meHTML(v, G) {
 
 export function bindWizard(v, G, act, rerender) {
   const root = document.getElementById('table');
+  markGainsShown(v);
   for (const b of root.querySelectorAll('[data-wz-trump]')) b.onclick = () => act('act', { action: { type: 'trump', suit: b.dataset.wzTrump } });
   for (const b of root.querySelectorAll('[data-wz-bid]')) b.onclick = () => act('act', { action: { type: 'bid', bid: Number(b.dataset.wzBid) } });
   const play = (card) => act('act', { action: { type: 'play', card } });
